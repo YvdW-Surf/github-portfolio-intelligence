@@ -1,0 +1,2 @@
+# Shell scripts and Docker files need Unix line endings, also on Windows.
+* text=auto eol=lf
