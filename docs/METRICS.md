@@ -1,0 +1,136 @@
+# Metric calculation
+
+Phase 2 design, 2026-12-18. **Approved.** The [implementation plan](IMPLEMENTATION_PLAN.md) shows what has been built. The rules were tested on 2,211 real issues with status history.
+
+## 1. From status to category
+
+1. Take the status name and look for a mapping on the project, then the organisation, then global. The first match wins.
+2. If nothing matches, the item is **unmapped**. It is left out of the flow metrics and counted in a visible warning.
+3. Issues closed as "not planned" or "duplicate" count as EXCLUDED, unless this is switched off.
+
+A WIP status also has an activity: **active**, **waiting** or **blocked**. Suggested mappings have no effect until someone confirms them.
+
+## 2. When is work completed?
+
+**Proposed rule: the earlier of these two moments.**
+
+- The item enters a DONE status and stays there.
+- GitHub closes the issue, provided the item is now in a DONE status.
+
+This differs from the original requirement, which used only the move to DONE. Boards are often tidied up long after the work is finished. Testing on items completed since 18 June 2026, with "Delivered" counted as done, shows the effect:
+
+| Same 358 items | Median cycle time | 85th percentile |
+|---|---:|---:|
+| Move to DONE only | 20.0 days | 147 days |
+| **Proposed rule** | **9.2 days** | **133 days** |
+
+Of 574 completed items, 133 (23%) were moved to DONE more than a day after they were closed. The proposed rule also removed the false weekly peaks caused by bulk moves: the highest week went from 74 to 36 items.
+
+If an item is reopened or leaves DONE, it is no longer completed. Only the last completion counts.
+
+### The effect of "Delivered"
+
+| Delivered counts as | Completed items | Median cycle time |
+|---|---:|---:|
+| DONE | 574 | 9.2 days |
+| WIP, waiting | 436 | 12.8 days |
+
+This choice changes throughput by about a quarter. It can be set per project.
+
+## 3. Definitions
+
+Time is measured in calendar days, including weekends. Dates are stored in UTC and grouped into weeks and months using one configurable time zone, by default Europe/Amsterdam. Weeks start on Monday.
+
+| Metric | Calculation | Left out |
+|---|---|---|
+| Throughput | Items completed in the period | Excluded, unmapped |
+| Cycle time | First entry into WIP until completion | No WIP period; WIP started after completion; unknown start |
+| Lead time | Creation until completion | Unreliable creation date |
+| WIP | Items in a WIP status at a moment | Closed issues |
+| Work item age | First entry into WIP until now | Unknown start is shown as "at least N days" |
+| Flow distribution | Items per work type, as count and share | Items without a type are shown as "Unclassified" |
+| Blocked work | Items now blocked, and total blocked time | See below |
+| Flow efficiency | Active time ÷ cycle time | Items where any part of the cycle time has no activity type |
+
+- **Median first.** Cycle times are very uneven: in the test the average was 58 days against a median of 9. The median is the main figure, with the average beside it.
+- **Percentiles** (85th and 95th) appear from 20 items. Below 5 items, only the individual items are shown.
+- **Return to TO DO:** the clock keeps running from the first WIP entry.
+- **Work type** comes from the GitHub issue type, then a project field, then labels.
+- **Blocked** means a blocked status, a configured label, a configured field or a manual mark. GitHub's "blocked by" relation can be added as a rule. Inactivity alone never means blocked.
+- **Flow efficiency is always marked as estimated.** A card in "In progress" does not prove that someone is working on it.
+
+## 4. Items on several boards
+
+169 issues are on more than one board.
+
+- **Project level:** each board uses its own status and history.
+- **Organisation and portfolio level:** each issue counts once.
+
+| At portfolio level | Rule |
+|---|---|
+| Completed | Closed on GitHub, or DONE on every open board it is on |
+| In progress | Not completed, and WIP on at least one board |
+| Cycle time start | First entry into WIP on any board |
+| Blocked | Blocked on at least one board |
+
+Project figures therefore do not add up to the portfolio figure. The interface explains this.
+
+**Pull requests and drafts** are left out of flow metrics by default, because a pull request is usually part of an issue. This can be changed per project. 585 pull requests are on boards now.
+
+## 5. Data quality
+
+| Level | Meaning |
+|---|---|
+| GitHub history | Every time used comes from GitHub |
+| Observed | At least one change was seen between two syncs |
+| Estimated | Based on snapshots or assumptions |
+| Incomplete | Coverage is below 70% |
+| Unavailable | No usable items |
+
+**Coverage** is the share of completed items that could be used. In the test, cycle time covered 358 of 574 items (**62%**), so it would be shown as Incomplete:
+
+| Reason | Items |
+|---|---:|
+| Used | 358 |
+| Never in a WIP status | 141 |
+| Moved to WIP only after being closed | 75 |
+
+This is a fact about how the boards are used, not a software fault. It is useful input for a conversation with the teams.
+
+**Bulk changes:** ten or more items moved to the same status on one project within ten minutes are marked as a bulk change. Dates are not altered, but the chart shows a marker. The test data contains 44 such groups. The limit is configurable.
+
+**Comparing projects** shows coverage next to each figure. The application does not rank teams or show figures per person.
+
+## 6. Repository health
+
+The score is 100 × (weights of indicators met) ÷ (weights of indicators that apply).
+
+| Indicator | Code | Planning | Fork | Infrastructure |
+|---|:---:|:---:|:---:|:---:|
+| Recent default-branch commit | 40 | – | 40 | 40 |
+| Own workflows passing | 30 | – | – | 30 |
+| Recent successful workflow | 20 | – | – | 20 |
+| Related to a project | 10 | – | – | 10 |
+| Release available | off | – | – | off |
+
+- These weights are starting values and can be changed.
+- A commit scores full points below the warning age (5 months), half until the critical age (7 months) and none after that.
+- **Unknown is not a failure.** An indicator without data is left out, and the score is marked as incomplete.
+- Planning repositories get no score. Their activity is visible in their tickets.
+- GitHub-managed workflows, such as Dependabot Updates, are shown but do not count.
+- The score always opens into its calculation.
+
+## 7. Test cases
+
+Each case gets a fixed example with a known answer:
+
+1. Mapping on each level, with inheritance and reset
+2. Completed normally; closed before the board moved; DONE while still open
+3. Reopened after completion
+4. Never in WIP; WIP after closing; already in WIP when first seen
+5. Removed status names; unmapped statuses
+6. On two boards with different statuses
+7. Imported creation date
+8. Closed as not planned or duplicate
+9. A week boundary and a daylight saving change
+10. Health score with unknown, switched-off and inapplicable indicators

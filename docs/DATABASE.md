@@ -1,0 +1,297 @@
+# Database design
+
+Phase 2 design, 2026-12-18. **Approved.** The [implementation plan](IMPLEMENTATION_PLAN.md) shows what has been built.
+
+PostgreSQL with Entity Framework Core migrations. The model has 25 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
+
+## 1. Portfolio, work and history
+
+```mermaid
+erDiagram
+  organisation ||--o{ repository : owns
+  organisation ||--o{ project : owns
+  project ||--o{ project_status : has
+  project ||--o{ project_repository : relates
+  repository ||--o{ project_repository : relates
+  repository |o--o{ work_item : contains
+  project ||--o{ project_item : contains
+  work_item ||--o{ project_item : "appears on"
+  project_item ||--o{ status_period : "passes through"
+  work_item |o--o{ event_record : has
+  project |o--o{ event_record : has
+  repository ||--o{ workflow : has
+  workflow ||--o{ workflow_run : has
+  repository ||--o{ release : has
+  repository ||--o{ repository_snapshot : "recorded daily"
+  project ||--o{ project_snapshot : "recorded daily"
+
+  organisation {
+    bigint id PK
+    text github_id UK
+    text login
+    bigint installation_id
+    timestamptz last_successful_sync
+  }
+  repository {
+    bigint id PK
+    text github_id UK
+    text full_name
+    text visibility
+    text role "code, planning, fork, infrastructure"
+    timestamptz last_commit_at
+    timestamptz last_human_commit_at
+    timestamptz archived_at
+    timestamptz missing_since
+  }
+  project {
+    bigint id PK
+    text github_id UK
+    int number
+    boolean is_private
+    boolean is_closed
+    boolean is_hidden
+    timestamptz missing_since
+  }
+  project_status {
+    bigint id PK
+    bigint project_id FK
+    text name
+    boolean is_current
+    timestamptz first_seen
+    timestamptz last_seen
+  }
+  project_repository {
+    bigint id PK
+    bigint project_id FK
+    bigint repository_id FK
+    boolean is_linked
+    int item_count
+    int inferred_references
+    text decision "none, confirmed, rejected, added"
+  }
+  work_item {
+    bigint id PK
+    text github_id UK
+    text kind "issue, pull request, draft"
+    text state
+    text close_reason
+    text issue_type
+    text_array labels
+    timestamptz created_at
+    timestamptz closed_at
+    boolean created_at_unreliable
+  }
+  project_item {
+    bigint id PK
+    text github_id UK
+    bigint project_id FK
+    bigint work_item_id FK
+    text current_status
+    jsonb fields
+    boolean is_archived
+    timestamptz missing_since
+  }
+  event_record {
+    bigint id PK
+    text external_id
+    text event_type
+    text source
+    text quality
+    timestamptz occurred_at
+    timestamptz observed_at
+    jsonb data
+  }
+  status_period {
+    bigint id PK
+    bigint project_item_id FK
+    text status
+    timestamptz started_at
+    timestamptz ended_at
+    boolean start_is_known
+    boolean is_bulk_change
+    text quality
+  }
+  workflow {
+    bigint id PK
+    text github_id UK
+    text name
+    boolean is_github_managed
+    text state
+  }
+  workflow_run {
+    bigint id PK
+    text github_id UK
+    text conclusion
+    text branch
+    timestamptz started_at
+    int duration_seconds
+  }
+  release {
+    bigint id PK
+    text github_id UK
+    text tag
+    boolean is_prerelease
+    timestamptz published_at
+  }
+  repository_snapshot {
+    bigint repository_id PK
+    date day PK
+    int open_issues
+    int open_pull_requests
+    text ci_state
+  }
+  project_snapshot {
+    bigint project_id PK
+    date day PK
+    text status PK
+    int item_count
+  }
+```
+
+## 2. Identity, configuration and synchronisation
+
+```mermaid
+erDiagram
+  app_user ||--o{ organisation_access : granted
+  organisation ||--o{ organisation_access : grants
+  app_user ||--o{ saved_view : owns
+  app_user ||--o{ audit_log : causes
+  organisation |o--o{ status_mapping : overrides
+  project |o--o{ status_mapping : overrides
+  organisation |o--o{ classification_rule : overrides
+  project |o--o{ classification_rule : overrides
+  organisation |o--o{ setting : overrides
+  repository |o--o{ setting : overrides
+  organisation |o--o{ health_rule : overrides
+  sync_run ||--o{ sync_message : reports
+  organisation ||--o{ sync_checkpoint : tracks
+
+  app_user {
+    bigint id PK
+    bigint github_user_id UK
+    text login
+    text role
+    boolean is_active
+  }
+  organisation_access {
+    bigint user_id PK
+    bigint organisation_id PK
+    boolean include_private
+  }
+  saved_view {
+    bigint id PK
+    bigint user_id FK
+    text kind "filter or dashboard"
+    text name
+    jsonb content
+  }
+  audit_log {
+    bigint id PK
+    bigint user_id FK
+    text action
+    jsonb old_value
+    jsonb new_value
+    timestamptz occurred_at
+  }
+  status_mapping {
+    bigint id PK
+    text scope "global, organisation, project"
+    text status_key
+    text category "TODO, WIP, DONE, EXCLUDED"
+    text activity "active, waiting, blocked"
+    bigint confirmed_by FK
+  }
+  classification_rule {
+    bigint id PK
+    text scope
+    text purpose "work type or blocked"
+    text match_on "issue type, field, label"
+    text match_value
+    text result
+    int priority
+  }
+  setting {
+    bigint id PK
+    text scope
+    text key
+    jsonb value
+  }
+  health_rule {
+    bigint id PK
+    text scope
+    text repository_role
+    text indicator
+    int weight
+    jsonb thresholds
+    boolean is_enabled
+  }
+  sync_run {
+    bigint id PK
+    text trigger
+    text state
+    timestamptz started_at
+    timestamptz finished_at
+    timestamptz heartbeat_at
+    jsonb counts
+  }
+  sync_checkpoint {
+    bigint organisation_id PK
+    text data_set PK
+    text cursor
+    timestamptz last_success
+  }
+  sync_message {
+    bigint id PK
+    bigint sync_run_id FK
+    text severity
+    text subject
+    text message
+  }
+```
+
+## 3. Important rules
+
+**Mapping uses names, not option IDs.** Status history contains only names, and 544 recorded changes use names that no longer exist. `status_key` is the name in lower case, without leading emoji or extra spaces. `Done`, `✅ Done` and `done` therefore share a mapping.
+
+**Events are the source; periods are derived.** `event_record` is only added to. `status_period` can be rebuilt from it at any time. It stores status names without a category, so changing a mapping needs no rebuild.
+
+**Manual decisions are separate columns.** Sync writes `is_linked`, `item_count` and `inferred_references`. It never writes `decision`. A rejected relationship stays rejected, even when GitHub reports it again, and the conflict is shown.
+
+**Nothing disappears.** Sync sets `missing_since` instead of deleting rows.
+
+**Two times per event.** `occurred_at` is GitHub's time and `observed_at` is when the application saw it. `occurred_at` is empty when only the second is known.
+
+## 4. Uniqueness and indexes
+
+| Table | Unique on | Purpose |
+|---|---|---|
+| Tables from GitHub | `github_id` | Repeating a sync creates no duplicates |
+| `event_record` | `source`, `external_id` | Same. Observed changes use a key made of item, old status, new status and sync run |
+| `project_repository` | `project_id`, `repository_id` | One row for each pair |
+| `status_mapping` | `scope`, organisation or project, `status_key` | One mapping per level |
+| `sync_run` | Partial index on active runs | Only one active sync |
+
+| Index | Used by |
+|---|---|
+| `status_period (project_item_id, started_at)` | Cycle time, rebuilding |
+| `status_period (started_at, ended_at)` | WIP on a given date |
+| `work_item (closed_at)`, `work_item (repository_id, state)` | Throughput, open work |
+| `work_item (labels)` as GIN | Label filters |
+| `project_item (project_id, current_status)` | Boards, unmapped statuses |
+| `workflow_run (workflow_id, started_at)` | Latest state, failure trend |
+| `event_record (work_item_id, occurred_at)` | Item timeline |
+
+## 5. Differences from the original concept
+
+| Original | Now | Reason |
+|---|---|---|
+| A table per event type | `event_record` | Same shape, and new types need no migration |
+| Issues and PullRequests | `work_item` with `kind` | Both appear on boards and have the same history |
+| Labels, IssueLabels | `labels` array | Only used for filtering and matching |
+| ProjectFields | `fields` in `project_item` | Field names differ per project |
+| Roles, UserRoles | `role` on the user | Three fixed roles |
+| Global, organisation and project settings | `setting` with a scope | One way to handle overrides |
+| MetricSnapshots | Left out | Calculated on request; see [ARCHITECTURE.md](ARCHITECTURE.md#2-main-decisions) |
+| GitHubAppInstallations, GitHubConnections | `installation_id` on the organisation | One installation per organisation |
+| SavedViews, DashboardLayouts, UserPreferences | `saved_view` with `kind` | All are personal, named content |
+| Not present | `organisation_access` | Private data needs explicit permission |

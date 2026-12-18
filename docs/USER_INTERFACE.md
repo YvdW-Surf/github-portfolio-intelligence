@@ -1,0 +1,99 @@
+# User interface
+
+Phase 2 design, 2026-12-18. **Approved.** The [implementation plan](IMPLEMENTATION_PLAN.md) shows what has been built.
+
+## 1. Navigation
+
+```mermaid
+flowchart LR
+  P[Portfolio] --> PL[Projects] --> PD[Project detail]
+  P --> RL[Repositories] --> RD[Repository detail]
+  P --> F[Flow analytics]
+  P --> REL[Relationships]
+  PD --> L[Work item list]
+  F --> L
+  L --> W[Work item history] --> GH([GitHub])
+  PD <--> RD
+  REL --> PD
+  REL --> RD
+  P --> C[Configuration]
+```
+
+| Menu | Content | Visible to |
+|---|---|---|
+| Portfolio | Key figures, trends and what needs attention | Everyone |
+| Projects | Searchable list, then detail | Everyone |
+| Repositories | Searchable list, then detail | Everyone |
+| Flow analytics | Compare organisations, projects, periods and work types | Everyone |
+| Relationships | Table first, graph as an option | Everyone; editing for Editors |
+| Configuration | Statuses, work types, blocked rules, health, relationships | Editors |
+| Administration | Organisations, users, sync, audit log | Administrators |
+
+On every page: filters, data freshness, Sync Now (for Editors) and theme.
+
+## 2. Portfolio page
+
+```text
+┌──────────────────────────────────────────────────────────────────┐
+│ Portfolio      [Organisation] [Project] [Last 12 weeks] [Views]  │
+│ Last successful sync: today 06:02                    [Sync now]  │
+├──────────────────────────────────────────────────────────────────┤
+│ NEEDS ATTENTION                                                  │
+│ ! Ageing work        ! Failing CI       ! Unmapped statuses      │
+├────────────────┬────────────────┬────────────────┬───────────────┤
+│ In progress    │ Completed      │ Median cycle   │ Blocked       │
+│ count, trend   │ count, trend   │ days, coverage │ count, age    │
+├────────────────┴────────────────┼────────────────┴───────────────┤
+│ Completed per week              │ Work in progress over time     │
+├─────────────────────────────────┼────────────────────────────────┤
+│ Cycle time trend                │ Work by type                   │
+├─────────────────────────────────┼────────────────────────────────┤
+│ Project health                  │ CI state                       │
+└─────────────────────────────────┴────────────────────────────────┘
+```
+
+**Needs attention** comes first, because it answers where to look today. Totals for organisations, projects and repositories are in a smaller line below the key figures.
+
+## 3. Status configuration
+
+```text
+┌ Status mapping: PHP development ─────── inherits: OpenConext ────┐
+│ ! 1 status needs a decision                                      │
+├─────────────┬──────────────────────┬──────────────┬──────────────┤
+│ TO DO       │ WIP                  │ DONE         │ EXCLUDED     │
+│ New      33 │ In Progress  active  │ Done         │              │
+│ Backlog  17 │ In Review    active  │              │              │
+│             │ Ready for    waiting │              │              │
+│             │ release              │              │              │
+├─────────────┴──────────────────────┴──────────────┴──────────────┤
+│ UNMAPPED: Delivered   suggestion: DONE      [Accept] [Choose...] │
+│ Effect: completed +24, median cycle time 12.8 → 9.2 days         │
+│                                         [Cancel] [Save changes]  │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+The figures above are examples. The effect is calculated before saving. Statuses can be dragged, or moved with a menu and the keyboard.
+
+## 4. Patterns used everywhere
+
+- **Every figure opens the list of items behind it,** with the same filters. The list also shows the items left out and why.
+- **Filters are part of the page address,** so a view can be shared. The receiver sees only what they are allowed to see.
+- **Coverage sits next to the figure,** for example "9.2 days, from 62% of items".
+- **Status is never shown by colour alone.** An icon and a word go with it.
+- **States:** loading placeholders, an empty state that says what to do next, and errors with a retry button.
+- **Old data stays visible** when a sync fails, with the time of the last success.
+- **Small screens:** cards stack and tables show the main columns. The relationship graph is replaced by the table.
+- Personal layouts and views never change shared settings.
+
+## 5. Colours
+
+| Meaning | Colour | Icon |
+|---|---|---|
+| TO DO | Grey | Empty circle |
+| WIP | Blue | Half circle |
+| DONE, healthy | Green | Check |
+| Warning | Amber | Triangle |
+| Critical, blocked | Red | Stop |
+| Unknown | Grey, striped | Question mark |
+
+Colours are CSS variables for light and dark mode, checked for WCAG AA contrast.

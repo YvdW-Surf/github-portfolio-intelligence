@@ -1,1 +1,31 @@
-# github-portfolio-intelligence
+# GitHub Portfolio & Flow Intelligence
+
+Shows how work flows across several GitHub organisations: projects, repositories, tickets, releases and CI health.
+
+**Status:** phase 3 of 10. Sign-in, users, roles, settings and the audit log work. GitHub data and dashboards follow in phases 4 to 8; see the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+
+## Start
+
+You need Docker Desktop.
+
+1. Copy `.env.example` to `.env` and choose a `DATABASE_PASSWORD`.
+2. Follow [AUTHENTICATION.md](docs/AUTHENTICATION.md) to set up GitHub sign-in.
+3. Start the application:
+
+```powershell
+docker compose up --build --wait
+```
+
+Then open <http://localhost:5080>.
+
+## Documentation
+
+| Subject | Document |
+|---|---|
+| Sign-in and user access | [AUTHENTICATION.md](docs/AUTHENTICATION.md) |
+| Access to GitHub data | [GITHUB_APP_SETUP.md](docs/GITHUB_APP_SETUP.md) |
+| Running, updating and backups | [DOCKER.md](docs/DOCKER.md) |
+| All settings | [CONFIGURATION.md](docs/CONFIGURATION.md) |
+| Building and testing | [DEVELOPMENT.md](docs/DEVELOPMENT.md) |
+| Design | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [DATABASE.md](docs/DATABASE.md), [METRICS.md](docs/METRICS.md), [USER_INTERFACE.md](docs/USER_INTERFACE.md) |
+| Findings in the real GitHub data | [PHASE1_DISCOVERY_REPORT.md](docs/PHASE1_DISCOVERY_REPORT.md) |
