@@ -1,0 +1,11 @@
+/* Meaning of colours, shared by all charts and labels. Always combined with an icon or a word. */
+:root {
+  --flow-todo: #5c6670; --flow-wip: #1c5d99; --flow-done: #2b7a3f;
+  --state-warning: #8a5a00; --state-critical: #b3261e; --state-healthy: #2b7a3f;
+}
+[data-mantine-color-scheme='dark'] {
+  --flow-todo: #a9b2bb; --flow-wip: #7ab8f0; --flow-done: #7bc98f;
+  --state-warning: #f0b849; --state-critical: #ff8a80; --state-healthy: #7bc98f;
+}
+.empty { border: 1px dashed var(--mantine-color-default-border); border-radius: var(--mantine-radius-md); }
+.value { font-family: var(--mantine-font-family-monospace); font-size: var(--mantine-font-size-xs); overflow-wrap: anywhere; }

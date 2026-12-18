@@ -1,0 +1,11 @@
+*
+!global.json
+!Directory.*.props
+!src
+!web
+**/bin
+**/obj
+**/node_modules
+**/dist
+web/e2e
+web/test-results

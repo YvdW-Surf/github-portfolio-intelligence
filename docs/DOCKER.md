@@ -1,0 +1,73 @@
+# Running with Docker
+
+| Container | Contents |
+|---|---|
+| `app` | API, frontend and, from phase 5, synchronisation |
+| `db` | PostgreSQL. Not reachable from outside Docker |
+
+Run all commands in the folder that contains `compose.yaml`.
+
+## Start and update
+
+```powershell
+docker compose up --build --wait
+```
+
+Database changes are applied during startup. Make a backup before updating, because an older version may not work with a newer database.
+
+## Stop
+
+```powershell
+docker compose down
+```
+
+This keeps all data. **Adding `--volumes` deletes the database permanently.**
+
+## Logs and health
+
+```powershell
+docker compose logs app --tail 50
+```
+
+| Address | Meaning |
+|---|---|
+| `/health/live` | The application is running |
+| `/health/ready` | It can also reach the database |
+
+Error messages in the application show a reference. Search the log for it to find the cause.
+
+## Use from other computers
+
+The application only accepts connections from this computer. To share it, put a reverse proxy with an https certificate in front of it on the same machine, and set `PUBLIC_URL` to the https address. Update the callback URL of the OAuth app as well.
+
+## Backup
+
+```powershell
+docker compose exec db pg_dump -U portfolio -d portfolio -Fc -f /tmp/portfolio.dump
+```
+
+```powershell
+docker compose cp db:/tmp/portfolio.dump ./portfolio.dump
+```
+
+Keep the file outside this computer. It can contain private data. Users, mappings, settings and snapshots cannot be collected again from GitHub, so make a backup every day once the application is in use.
+
+## Restore
+
+This replaces the current data with the backup.
+
+```powershell
+docker compose stop app
+```
+
+```powershell
+docker compose cp ./portfolio.dump db:/tmp/portfolio.dump
+```
+
+```powershell
+docker compose exec db pg_restore -U portfolio -d portfolio --clean --if-exists --single-transaction /tmp/portfolio.dump
+```
+
+```powershell
+docker compose up --wait
+```

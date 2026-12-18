@@ -1,0 +1,18 @@
+# Discovery output can contain private repository names; never commit it.
+discovery-output/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+
+# Build output
+bin/
+obj/
+node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+TestResults/
+*.dump

@@ -1,0 +1,84 @@
+# Implementation plan
+
+Status on 2026-12-18: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is built, except item 3.1, which needs a registered GitHub App.
+
+Evidence is in the [discovery report](PHASE1_DISCOVERY_REPORT.md). The design is in [architecture](ARCHITECTURE.md), [database](DATABASE.md), [metrics](METRICS.md) and [user interface](USER_INTERFACE.md).
+
+## Decisions needed
+
+| # | Decision | Recommendation | Needed before |
+|---|---|---|---|
+| 1 | When is work completed? | The earlier of closing the issue and moving it to DONE | Phase 6 |
+| 2 | Is "Delivered" done? | Ask the teams; suggest DONE until then, because 93% are closed | Phase 6 |
+| 3 | Who sees private data? | Administrators grant it per user and organisation | Phase 3 |
+| 4 | Do pull requests count as work items? | No, only issues; can be changed per project | Phase 6 |
+| 5 | Are forks and `testing-hyarchie` part of the figures? | Show them, but leave them out of totals by default | Phase 4 |
+| 6 | Where will the application run? | Undecided; determines the login address and HTTPS | Phase 3 sign-in |
+| 7 | Add the `Tiqr` organisation? | Later, if its work belongs to the portfolio | Phase 4 |
+
+Actions outside development:
+
+- [ ] Register the GitHub App and install it on `testing-hyarchie`
+- [ ] Register the OAuth app
+- [ ] Ask the owners of OpenConext, SURFnet and SURFscz to approve the GitHub App
+
+## Backlog
+
+Every item includes its tests and documentation. A phase ends with a report and, where the instructions ask for it, your approval.
+
+### Phase 3: foundation
+
+State: 3.2 to 3.7 are done. 3.1 is prepared as `tools/github-app-check.mjs` and waits for the [GitHub App](GITHUB_APP_SETUP.md). The automated checks in 3.2 pass locally, but have not run on GitHub yet.
+
+| ID | Item | Done when |
+|---|---|---|
+| 3.1 | Check that an App token can read projects, archived items and status history | Result recorded; fallback chosen if it fails |
+| 3.2 | Solution, frontend and automated checks | Build and tests run on every push |
+| 3.3 | Docker Compose with PostgreSQL, migrations and health checks | A fresh clone starts with one command |
+| 3.4 | GitHub sign-in, users and three roles | Unknown users are refused; each role is tested |
+| 3.5 | Access per organisation, including private data | Central filter is tested |
+| 3.6 | Settings with scopes, audit log, logging and error handling | Changes are traceable; no secrets in logs |
+| 3.7 | Page frame with navigation and themes | Works on phone, tablet and desktop |
+
+### Phase 4: GitHub discovery
+
+| ID | Item | Done when |
+|---|---|---|
+| 4.1 | GitHub client with App tokens, limits and retries | Tested against recorded responses |
+| 4.2 | Organisations, repositories, projects, fields and items | Counts match the Phase 1 inventory |
+| 4.3 | Issues, pull requests, workflows, runs and releases | Same |
+| 4.4 | Relationships with manual decisions | Decisions survive a sync |
+| 4.5 | Discovery report page | Shows gaps and inaccessible data |
+| 4.6 | Simple read-only portfolio page | Shows wrong data early, before metrics are built on it |
+
+### Phase 5: history and synchronisation
+
+| ID | Item | Done when |
+|---|---|---|
+| 5.1 | Events and status periods, with full history | Last event compared with current status, as in Phase 1 |
+| 5.2 | Incremental sync based on project and item update times | Finds a moved card whose issue did not change |
+| 5.3 | Startup, manual and daily runs; crash recovery | Stopping halfway loses nothing |
+| 5.4 | Weekly full check and missing items | A failed request never marks items as missing |
+| 5.5 | Snapshots and freshness display | One per day, also after a repeated sync |
+
+### Phases 6 to 10
+
+| Phase | Items | Done when | Depends on |
+|---|---|---|---|
+| 6. Metrics | Mapping with three levels and effect preview; work types; blocked rules; eight metrics; coverage | All cases in [METRICS.md](METRICS.md#7-test-cases) pass; result matches the Phase 2 test | Decisions 1, 2 and 4 |
+| 7. Repository health | Repository roles, staleness, releases, CI, explained score | Every score shows its calculation | Phase 4 |
+| 8. Dashboards | All pages, filters, saved views, movable widgets | Every figure opens its items; portfolio page under one second | Phases 6 and 7 |
+| 9. Finalisation | CSV export, security review, remaining guides, backup and restore | Restore tested; exports follow filters and access | Phase 8 |
+| 10. Acceptance | Full test on real data | Acceptance report approved | App on all organisations |
+
+## Order and dependencies
+
+```mermaid
+flowchart LR
+  P3[3 Foundation] --> P4[4 Discovery] --> P5[5 History and sync] --> P6[6 Metrics] --> P8[8 Dashboards] --> P9[9 Finalisation] --> P10[10 Acceptance]
+  P4 --> P7[7 Health] --> P8
+  App([GitHub App on test organisation]) --> P3
+  Owners([Approval by organisation owners]) --> P10
+```
+
+Risks are listed in [ARCHITECTURE.md](ARCHITECTURE.md#9-technical-risks).
