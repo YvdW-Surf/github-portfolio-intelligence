@@ -1,6 +1,6 @@
 # Sign-in and user access
 
-Signing in uses a GitHub **OAuth app**. It only tells the application who someone is. Reading organisation data uses a separate [GitHub App](GITHUB_APP_SETUP.md).
+Signing in uses a GitHub **OAuth app**. It only tells the application who someone is. Reading organisation data uses a separate [personal access token](GITHUB_TOKEN_SETUP.md).
 
 ## Register the OAuth app
 

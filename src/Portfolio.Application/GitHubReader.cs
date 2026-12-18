@@ -1,0 +1,64 @@
+using Portfolio.Domain;
+
+namespace Portfolio.Application;
+
+/// <summary>The only part that differs between a personal access token and a GitHub App.</summary>
+public interface IGitHubTokenSource
+{
+    bool IsConfigured { get; }
+    /// <param name="organisation">Lets a GitHub App pick the right installation. Null for calls about the token itself.</param>
+    ValueTask<string> GetAsync(string? organisation, CancellationToken ct);
+}
+
+public sealed record GitHubOrganisation(string GitHubId, string Login);
+public sealed record GitHubAccess(string Login, IReadOnlyList<string> MissingScopes, DateTimeOffset? ExpiresAt, IReadOnlyList<GitHubOrganisation> Organisations);
+
+/// <summary>Everything from one listing. Only a listing without problems proves that something is gone.</summary>
+public sealed record Listing<T>(IReadOnlyList<T> Items, IReadOnlyList<string> Problems)
+{
+    public bool IsComplete => Problems.Count == 0;
+}
+
+public sealed record RepositoryRef(string GitHubId, string FullName, bool IsPrivate);
+
+public sealed record RepositoryData(
+    string GitHubId, string Name, string FullName, string? Description, string Url, bool IsPrivate, string? PrimaryLanguage, IReadOnlyList<string> Topics,
+    string? DefaultBranch, bool IsFork, bool IsEmpty, bool IsArchived, DateTimeOffset CreatedAt, DateTimeOffset? LastCommitAt, DateTimeOffset? LastHumanCommitAt,
+    int OpenIssues, int TotalIssues, int OpenPullRequests, int TotalPullRequests, int Releases, int Tags, string? LatestTag);
+
+/// <param name="ReferencedFrom">Null when the query did not ask for references.</param>
+public sealed record WorkItemData(
+    string GitHubId, WorkItemKind Kind, RepositoryRef? Repository, int? Number, string Title, string? Url, WorkItemState State, string? CloseReason, string? IssueType,
+    IReadOnlyList<string> Labels, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, DateTimeOffset UpdatedAt, IReadOnlyList<string>? ReferencedFrom);
+
+public sealed record ProjectData(
+    string GitHubId, int Number, string Title, string? Description, string Url, bool IsPrivate, bool IsClosed, DateTimeOffset UpdatedAt,
+    IReadOnlyList<string> Statuses, IReadOnlyList<string> LinkedRepositories, int LinkedTotal);
+
+/// <param name="Content">Null when the content may not be read.</param>
+public sealed record ProjectItemData(string GitHubId, string? Status, bool IsArchived, DateTimeOffset UpdatedAt, WorkItemData? Content);
+public sealed record WorkflowData(long GitHubId, string Name, string Path, string Url, bool IsActive);
+public sealed record WorkflowRunData(long GitHubId, string Status, string? Conclusion, string? Branch, string Event, string Url, DateTimeOffset StartedAt, int? DurationSeconds);
+public sealed record ReleaseData(string GitHubId, string? Name, string Tag, string Url, bool IsPrerelease, bool IsDraft, DateTimeOffset? PublishedAt);
+
+/// <summary>Reads GitHub without changing anything. Throws <see cref="GitHubException"/> when a listing cannot be read at all.</summary>
+public interface IGitHubReader
+{
+    /// <summary>Number of requests sent since the application started.</summary>
+    int Requests { get; }
+    /// <summary>Set while requests wait for the hourly limit.</summary>
+    DateTimeOffset? WaitingUntil { get; }
+    Task<GitHubAccess> AccessAsync(CancellationToken ct);
+    Task<Listing<RepositoryData>> RepositoriesAsync(string organisation, CancellationToken ct);
+    Task<Listing<WorkItemData>> IssuesAsync(string repository, CancellationToken ct);
+    Task<Listing<WorkItemData>> PullRequestsAsync(string repository, CancellationToken ct);
+    Task<Listing<ReleaseData>> ReleasesAsync(string repository, CancellationToken ct);
+    Task<Listing<WorkflowData>> WorkflowsAsync(string repository, CancellationToken ct);
+    /// <summary>The latest runs on one branch, newest first.</summary>
+    Task<IReadOnlyList<WorkflowRunData>> RunsAsync(string repository, long workflow, string branch, CancellationToken ct);
+    Task<Listing<ProjectData>> ProjectsAsync(string organisation, CancellationToken ct);
+    Task<Listing<ProjectItemData>> ProjectItemsAsync(string organisation, string projectId, CancellationToken ct);
+}
+
+/// <summary>The message is safe to show and store: it never contains tokens or complete response bodies.</summary>
+public class GitHubException(string message) : Exception(message);

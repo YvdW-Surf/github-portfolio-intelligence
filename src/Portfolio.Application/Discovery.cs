@@ -1,0 +1,276 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Portfolio.Domain;
+
+namespace Portfolio.Application;
+
+/// <summary>Live counters of a run. Written to the database with every heartbeat.</summary>
+public sealed class SyncProgress
+{
+    public int Organisations, Repositories, Projects, WorkItems, ProjectItems;
+}
+
+/// <summary>
+/// Reads everything from the connected organisations and stores it. Rules:
+/// repeating a run changes nothing; a failed listing never marks anything as missing; manual decisions are never touched.
+/// </summary>
+public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, TimeProvider clock, ILogger<Discovery> logger)
+{
+    private const int ParallelListings = 8;
+
+    /// <returns>True when everything could be read.</returns>
+    public async Task<bool> RunAsync(long runId, SyncProgress progress, CancellationToken ct)
+    {
+        var run = new Run(runId, progress, clock.GetUtcNow());
+        List<Organisation> organisations;
+        await using (var db = databases.Create()) organisations = await db.Organisations.AsNoTracking().Where(o => o.IsConnected).OrderBy(o => o.Login).ToListAsync(ct);
+        if (organisations.Count == 0) await ReportAsync(run, null, false, "Organisations", "No organisation is connected yet.", ct);
+
+        // All repositories first: a board can contain work from a repository in another organisation.
+        var repositories = new Dictionary<long, IReadOnlyList<RepositoryData>>();
+        foreach (var o in organisations) repositories[o.Id] = await RepositoriesAsync(run, o, ct);
+        foreach (var o in organisations)
+        {
+            await ParallelAsync(repositories[o.Id], r => RepositoryDetailsAsync(run, o, r, ct), ct);
+            await ProjectsAsync(run, o, ct);
+            Interlocked.Increment(ref progress.Organisations);
+        }
+        await using (var db = databases.Create())
+        {
+            await db.RecalculateRelationshipsAsync(ct);
+            foreach (var o in await db.Organisations.Where(o => o.IsConnected).ToListAsync(ct))
+                if (organisations.Any(x => x.Id == o.Id) && !run.Troubled.Contains(o.Id)) o.LastSuccessfulSync = run.StartedAt;
+            await db.SaveChangesAsync(ct);
+        }
+        return run.Troubled.Count == 0;
+    }
+
+    private async Task<IReadOnlyList<RepositoryData>> RepositoriesAsync(Run run, Organisation organisation, CancellationToken ct)
+    {
+        if (await ReadAsync(run, organisation.Id, false, organisation.Login, () => gitHub.RepositoriesAsync(organisation.Login, ct), ct) is not { } listing) return [];
+        await using var db = databases.Create();
+        var known = await db.Repositories.Where(r => r.OrganisationId == organisation.Id).ToDictionaryAsync(r => r.GitHubId, ct);
+        // A repository that moved here from another organisation keeps its row.
+        var ids = listing.Items.Select(i => i.GitHubId).ToArray();
+        foreach (var moved in await db.Repositories.Where(r => ids.Contains(r.GitHubId) && r.OrganisationId != organisation.Id).ToListAsync(ct)) known[moved.GitHubId] = moved;
+        foreach (var d in listing.Items)
+        {
+            if (!known.TryGetValue(d.GitHubId, out var r)) db.Repositories.Add(r = new Repository { GitHubId = d.GitHubId });
+            (r.OrganisationId, r.Name, r.FullName, r.Description, r.Url, r.IsPrivate) = (organisation.Id, d.Name, d.FullName, d.Description, d.Url, d.IsPrivate);
+            (r.PrimaryLanguage, r.DefaultBranch, r.IsFork, r.IsEmpty, r.IsArchived) = (d.PrimaryLanguage, d.DefaultBranch, d.IsFork, d.IsEmpty, d.IsArchived);
+            (r.CreatedAt, r.LastCommitAt, r.LastHumanCommitAt) = (d.CreatedAt, d.LastCommitAt, d.LastHumanCommitAt);
+            (r.OpenIssues, r.OpenPullRequests, r.TagCount, r.LatestTag) = (d.OpenIssues, d.OpenPullRequests, d.Tags, d.LatestTag);
+            if (!r.Topics.SequenceEqual(d.Topics)) r.Topics = [.. d.Topics];
+            r.Role = Repository.SuggestRole(d.IsFork, d.IsEmpty, d.PrimaryLanguage, d.TotalIssues);
+            r.MissingSince = null;
+        }
+        if (listing.IsComplete) foreach (var gone in known.Values.Where(r => !ids.Contains(r.GitHubId))) gone.MissingSince ??= run.StartedAt;
+        await db.SaveChangesAsync(ct);
+        Interlocked.Add(ref run.Progress.Repositories, listing.Items.Count);
+        return listing.Items;
+    }
+
+    private async Task<Func<Task>> RepositoryDetailsAsync(Run run, Organisation organisation, RepositoryData data, CancellationToken ct)
+    {
+        var name = data.FullName;
+        Task<Listing<T>?> Read<T>(string what, bool any, Func<Task<Listing<T>>> read) =>
+            any ? ReadAsync(run, organisation.Id, data.IsPrivate, $"{name}: {what}", read, ct) : Task.FromResult<Listing<T>?>(new([], []));
+        var issues = Read("issues", data.TotalIssues > 0, () => gitHub.IssuesAsync(name, ct));
+        var pullRequests = Read("pull requests", data.TotalPullRequests > 0, () => gitHub.PullRequestsAsync(name, ct));
+        var releases = Read("releases", data.Releases > 0, () => gitHub.ReleasesAsync(name, ct));
+        var workflows = await Read("workflows", true, () => gitHub.WorkflowsAsync(name, ct));
+        var runs = new Dictionary<long, IReadOnlyList<WorkflowRunData>>();
+        // Runs of archived repositories are left out on purpose: they cannot change any more.
+        if (workflows is not null && !data.IsArchived && data.DefaultBranch is { } branch)
+            foreach (var (id, list) in await Task.WhenAll(workflows.Items.Where(w => w.IsActive).Select(async w => (w.GitHubId, await ReadAsync(run, organisation.Id, data.IsPrivate, $"{name}: runs of {w.Name}",
+                async () => new Listing<WorkflowRunData>(await gitHub.RunsAsync(name, w.GitHubId, branch, ct), []), ct)))))
+                if (list is not null) runs[id] = list.Items;
+        await Task.WhenAll(issues, pullRequests, releases);
+
+        return async () =>
+        {
+            await using var db = databases.Create();
+            var repositoryId = await db.Repositories.Where(r => r.GitHubId == data.GitHubId).Select(r => r.Id).SingleAsync(ct);
+            foreach (var (listing, kind) in new[] { (await issues, WorkItemKind.Issue), (await pullRequests, WorkItemKind.PullRequest) })
+            {
+                if (listing is null) continue;
+                await StoreWorkItemsAsync(db, listing.Items, ct);
+                await db.SaveChangesAsync(ct);
+                Interlocked.Add(ref run.Progress.WorkItems, listing.Items.Count);
+                if (!listing.IsComplete) continue;
+                var ids = listing.Items.Select(i => i.GitHubId).ToArray();
+                await db.WorkItems.Where(w => w.RepositoryId == repositoryId && w.Kind == kind && w.MissingSince == null && !ids.Contains(w.GitHubId))
+                    .ExecuteUpdateAsync(s => s.SetProperty(w => w.MissingSince, run.StartedAt), ct);
+            }
+            if (await releases is { } r) await StoreReleasesAsync(db, run, repositoryId, r, ct);
+            if (workflows is not null) await StoreWorkflowsAsync(db, run, repositoryId, workflows, runs, ct);
+            await db.SaveChangesAsync(ct);
+        };
+    }
+
+    private async Task StoreReleasesAsync(IPortfolioDb db, Run run, long repositoryId, Listing<ReleaseData> listing, CancellationToken ct)
+    {
+        var known = await db.Releases.Where(x => x.RepositoryId == repositoryId).ToDictionaryAsync(x => x.GitHubId, ct);
+        foreach (var d in listing.Items)
+        {
+            if (!known.Remove(d.GitHubId, out var r)) db.Releases.Add(r = new Release { GitHubId = d.GitHubId, RepositoryId = repositoryId });
+            (r.Name, r.Tag, r.Url, r.IsPrerelease, r.IsDraft, r.PublishedAt, r.MissingSince) = (d.Name, d.Tag, d.Url, d.IsPrerelease, d.IsDraft, d.PublishedAt, null);
+        }
+        if (listing.IsComplete) foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
+    }
+
+    private async Task StoreWorkflowsAsync(IPortfolioDb db, Run run, long repositoryId, Listing<WorkflowData> listing, Dictionary<long, IReadOnlyList<WorkflowRunData>> runs, CancellationToken ct)
+    {
+        var known = await db.Workflows.Where(x => x.RepositoryId == repositoryId).ToDictionaryAsync(x => x.GitHubId, ct);
+        var stored = new List<(Workflow Workflow, WorkflowData Data)>();
+        foreach (var d in listing.Items)
+        {
+            if (!known.Remove(d.GitHubId, out var w)) db.Workflows.Add(w = new Workflow { GitHubId = d.GitHubId, RepositoryId = repositoryId });
+            (w.Name, w.Path, w.Url, w.IsActive, w.MissingSince) = (d.Name, d.Path, d.Url, d.IsActive, null);
+            w.IsGitHubManaged = d.Path.StartsWith("dynamic/", StringComparison.Ordinal);
+            w.State = runs.TryGetValue(d.GitHubId, out var latest) ? Ci.OfWorkflow([.. latest.Select(r => (r.Status, r.Conclusion))]) : CiState.Unknown;
+            stored.Add((w, d));
+        }
+        if (listing.IsComplete) foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
+        await db.SaveChangesAsync(ct);
+
+        var ids = runs.Values.SelectMany(x => x).Select(x => x.GitHubId).ToArray();
+        var knownRuns = await db.WorkflowRuns.Where(x => ids.Contains(x.GitHubId)).ToDictionaryAsync(x => x.GitHubId, ct);
+        foreach (var (w, d) in stored)
+            foreach (var x in runs.GetValueOrDefault(d.GitHubId, []))
+            {
+                if (!knownRuns.TryGetValue(x.GitHubId, out var r)) db.WorkflowRuns.Add(knownRuns[x.GitHubId] = r = new WorkflowRun { GitHubId = x.GitHubId });
+                (r.WorkflowId, r.Status, r.Conclusion, r.Branch, r.Event, r.Url, r.StartedAt, r.DurationSeconds) = (w.Id, x.Status, x.Conclusion, x.Branch, x.Event, x.Url, x.StartedAt, x.DurationSeconds);
+            }
+    }
+
+    private async Task ProjectsAsync(Run run, Organisation organisation, CancellationToken ct)
+    {
+        if (await ReadAsync(run, organisation.Id, false, $"{organisation.Login}: projects", () => gitHub.ProjectsAsync(organisation.Login, ct), ct) is not { } listing) return;
+        await using (var db = databases.Create())
+        {
+            var known = await db.Projects.Include(p => p.Statuses).Where(p => p.OrganisationId == organisation.Id).ToDictionaryAsync(p => p.GitHubId, ct);
+            foreach (var d in listing.Items)
+            {
+                if (!known.Remove(d.GitHubId, out var p)) db.Projects.Add(p = new Project { GitHubId = d.GitHubId, OrganisationId = organisation.Id });
+                (p.Number, p.Title, p.Description, p.Url, p.IsPrivate, p.IsClosed, p.UpdatedAt, p.MissingSince) = (d.Number, d.Title, d.Description, d.Url, d.IsPrivate, d.IsClosed, d.UpdatedAt, null);
+                foreach (var s in p.Statuses) s.IsCurrent = false;
+                foreach (var (name, position) in d.Statuses.Select((n, i) => (n, i)))
+                {
+                    var status = p.Statuses.SingleOrDefault(s => s.Name == name);
+                    if (status is null) p.Statuses.Add(status = new ProjectStatus { Name = name, FirstSeen = run.StartedAt });
+                    (status.Position, status.IsCurrent, status.LastSeen) = (position, true, run.StartedAt);
+                }
+            }
+            if (listing.IsComplete) foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
+            await db.SaveChangesAsync(ct);
+        }
+        await ParallelAsync(listing.Items, p => ProjectDetailsAsync(run, organisation, p, ct), ct);
+    }
+
+    private async Task<Func<Task>> ProjectDetailsAsync(Run run, Organisation organisation, ProjectData data, CancellationToken ct)
+    {
+        var subject = $"{organisation.Login} project {data.Number}";
+        var listing = await ReadAsync(run, organisation.Id, data.IsPrivate, $"{subject}: items", () => gitHub.ProjectItemsAsync(organisation.Login, data.GitHubId, ct), ct);
+        return async () =>
+        {
+            await using var db = databases.Create();
+            var projectId = await db.Projects.Where(p => p.GitHubId == data.GitHubId).Select(p => p.Id).SingleAsync(ct);
+            await db.ExclusiveAsync(RelationshipService.Lock, async () =>
+            {
+                await StoreLinksAsync(run, db, organisation, subject, projectId, data, ct);
+                return await db.SaveChangesAsync(ct);
+            }, ct);
+            if (listing is not null)
+            {
+                var workItems = await StoreWorkItemsAsync(db, [.. listing.Items.Select(i => i.Content).OfType<WorkItemData>()], ct);
+                await db.SaveChangesAsync(ct);
+                var known = await db.ProjectItems.Where(i => i.ProjectId == projectId).ToDictionaryAsync(i => i.GitHubId, ct);
+                foreach (var d in listing.Items)
+                {
+                    if (!known.Remove(d.GitHubId, out var i)) db.ProjectItems.Add(i = new ProjectItem { GitHubId = d.GitHubId, ProjectId = projectId });
+                    (i.WorkItemId, i.CurrentStatus, i.IsArchived, i.UpdatedAt, i.MissingSince) = (d.Content is null ? null : workItems[d.Content.GitHubId].Id, d.Status, d.IsArchived, d.UpdatedAt, null);
+                }
+                if (listing.IsComplete) foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
+                Interlocked.Add(ref run.Progress.ProjectItems, listing.Items.Count);
+                if (listing.Items.Count(i => i.Content is null) is > 0 and var hidden)
+                    await ReportAsync(run, organisation.Id, data.IsPrivate, subject, $"{hidden} board items have content this token may not read.", ct, troubles: false);
+            }
+            await db.SaveChangesAsync(ct);
+            Interlocked.Increment(ref run.Progress.Projects);
+        };
+    }
+
+    private async Task StoreLinksAsync(Run run, IPortfolioDb db, Organisation organisation, string subject, long projectId, ProjectData data, CancellationToken ct)
+    {
+        var linked = data.LinkedRepositories.ToArray();
+        var ids = await db.Repositories.Where(r => linked.Contains(r.GitHubId)).Select(r => r.Id).ToListAsync(ct);
+        if (ids.Count < data.LinkedTotal) await ReportAsync(run, organisation.Id, data.IsPrivate, subject, $"{data.LinkedTotal - ids.Count} linked repositories are outside the connected organisations or not readable.", ct, troubles: false);
+        var known = await db.ProjectRepositories.Where(x => x.ProjectId == projectId).ToListAsync(ct);
+        foreach (var x in known) x.IsLinked = ids.Contains(x.RepositoryId);
+        foreach (var id in ids.Except(known.Select(x => x.RepositoryId))) db.ProjectRepositories.Add(new ProjectRepository { ProjectId = projectId, RepositoryId = id, IsLinked = true });
+    }
+
+    private static async Task<Dictionary<string, WorkItem>> StoreWorkItemsAsync(IPortfolioDb db, IReadOnlyList<WorkItemData> items, CancellationToken ct)
+    {
+        var ids = items.Select(i => i.GitHubId).ToArray();
+        var repositoryIds = items.Select(i => i.Repository?.GitHubId).OfType<string>().Distinct().ToArray();
+        var known = await db.WorkItems.Where(w => ids.Contains(w.GitHubId)).ToDictionaryAsync(w => w.GitHubId, ct);
+        var repositories = await db.Repositories.Where(r => repositoryIds.Contains(r.GitHubId)).ToDictionaryAsync(r => r.GitHubId, r => r.Id, ct);
+        foreach (var d in items)
+        {
+            if (!known.TryGetValue(d.GitHubId, out var w)) db.WorkItems.Add(known[d.GitHubId] = w = new WorkItem { GitHubId = d.GitHubId, Kind = d.Kind });
+            w.RepositoryId = d.Repository is not null && repositories.TryGetValue(d.Repository.GitHubId, out var id) ? id : null;
+            (w.RepositoryName, w.IsPrivate, w.Number, w.Title, w.Url) = (d.Repository?.FullName, d.Repository?.IsPrivate ?? false, d.Number, d.Title, d.Url);
+            (w.State, w.CloseReason, w.IssueType, w.CreatedAt, w.ClosedAt, w.UpdatedAt, w.MissingSince) = (d.State, d.CloseReason, d.IssueType, d.CreatedAt, d.ClosedAt, d.UpdatedAt, null);
+            if (!w.Labels.SequenceEqual(d.Labels)) w.Labels = [.. d.Labels];
+            if (d.ReferencedFrom is not null && !w.ReferencedFrom.SequenceEqual(d.ReferencedFrom)) w.ReferencedFrom = [.. d.ReferencedFrom];
+            w.CreatedAtUnreliable = d.Labels.Contains("imported", StringComparer.OrdinalIgnoreCase);
+        }
+        return known;
+    }
+
+    private sealed record Run(long Id, SyncProgress Progress, DateTimeOffset StartedAt)
+    {
+        public HashSet<long> Troubled { get; } = [];
+    }
+
+    /// <summary>Reads several things at once, but stores them one by one so that they cannot create the same row twice.</summary>
+    private static async Task ParallelAsync<T>(IEnumerable<T> items, Func<T, Task<Func<Task>>> read, CancellationToken ct)
+    {
+        using var storing = new SemaphoreSlim(1);
+        await Parallel.ForEachAsync(items, new ParallelOptions { MaxDegreeOfParallelism = ParallelListings, CancellationToken = ct }, async (item, token) =>
+        {
+            var store = await read(item);
+            await storing.WaitAsync(token);
+            try { await store(); } finally { storing.Release(); }
+        });
+    }
+
+    /// <returns>Null when nothing could be read. Problems are reported either way.</returns>
+    private async Task<Listing<T>?> ReadAsync<T>(Run run, long organisationId, bool isPrivate, string subject, Func<Task<Listing<T>>> read, CancellationToken ct)
+    {
+        try
+        {
+            var listing = await read();
+            foreach (var problem in listing.Problems) await ReportAsync(run, organisationId, isPrivate, subject, problem, ct);
+            return listing;
+        }
+        catch (Exception e) when (e is GitHubException or JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            await ReportAsync(run, organisationId, isPrivate, subject, e is GitHubException ? e.Message : "GitHub answered in an unexpected form.", ct);
+            return null;
+        }
+    }
+
+    /// <param name="troubles">The organisation does not count as completely read.</param>
+    private async Task ReportAsync(Run run, long? organisationId, bool isPrivate, string subject, string message, CancellationToken ct, bool troubles = true)
+    {
+        if (troubles) lock (run.Troubled) run.Troubled.Add(organisationId ?? 0);
+        logger.LogWarning("Run {Run}: {Message}", run.Id, message);
+        await using var db = databases.Create();
+        db.SyncMessages.Add(new SyncMessage { SyncRunId = run.Id, OrganisationId = organisationId, IsPrivate = isPrivate, Subject = subject, Message = message });
+        await db.SaveChangesAsync(ct);
+    }
+}

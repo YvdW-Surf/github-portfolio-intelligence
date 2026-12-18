@@ -26,7 +26,7 @@ flowchart LR
   api --> db
   api -- request sync --> db
   sync --> db
-  sync -- GitHub App token, read-only --> gh
+  sync -- personal access token, reads only --> gh
   api -. verify login .-> oauth
 ```
 
@@ -73,12 +73,14 @@ Exact versions are fixed at the start of Phase 3, after checking that they work 
 
 Login and data access are separate:
 
-| | GitHub OAuth app | GitHub App |
+Decided in phase 4: start with a personal access token, because it needs no approval by organisation owners. `IGitHubTokenSource` is the only part that changes when a GitHub App replaces it.
+
+| | GitHub OAuth app | Personal access token (classic) |
 |---|---|---|
 | Purpose | Prove who the user is | Read organisation data |
-| Permissions | None beyond the public profile | Read-only, listed in the [discovery report](PHASE1_DISCOVERY_REPORT.md#8-what-needs-to-be-configured) |
-| Credential | Client secret | Private key |
-| Token lifetime | Used once at sign-in, then discarded | One hour, kept in memory only |
+| Permissions | None beyond the public profile | `repo`, `read:org`, `read:project`. `repo` also allows writing; the application only reads |
+| Credential | Client secret | The token itself |
+| Token lifetime | Used once at sign-in, then discarded | Until its expiry date. In configuration only, never in the database or logs |
 
 Rules learned from discovery:
 
@@ -86,7 +88,7 @@ Rules learned from discovery:
 - **Use GraphQL** for repositories, projects, items, issues and status history; **REST** for workflows and runs.
 - **Never use search for counts.** It can differ from the issue list.
 - A GraphQL response can contain both data and errors. Treat any error as an incomplete result.
-- Record content the App cannot read, for example a board item from another organisation, as inaccessible instead of skipping it.
+- Record content the token cannot read, for example a board item from another organisation, as inaccessible instead of skipping it.
 
 **Request limits:** at most 16 requests at a time, with retries that wait longer each time and respect GitHub's `Retry-After`. Sync pauses when less than 10% of the hourly quota remains.
 
@@ -115,7 +117,7 @@ sequenceDiagram
 - **Startup:** the application starts straight away with the existing data, labelled "Updating, last successful sync ...". It does not wait for GitHub. On first use it shows sync progress instead of empty charts.
 - **Daily:** if the scheduled time was missed, the sync runs at the next start. The startup sync covers this.
 - **No conflicts:** a database rule allows one active run. A second request shows the run in progress.
-- **Crash recovery:** a run without a heartbeat for five minutes is marked as interrupted. The next run continues from the checkpoints.
+- **Crash recovery:** a run without a heartbeat for 30 seconds is marked as interrupted. The next run continues from the checkpoints (phase 5; until then it starts again, which is safe).
 - **Safe to repeat:** every record has a unique GitHub ID, so processing it twice changes nothing.
 - **Partial failure:** one failing organisation does not stop the others. The run ends as "completed with errors" and lists them.
 - **Nothing is deleted.** A record is marked "no longer on GitHub" only after a complete, error-free listing that does not contain it. Its history remains.
@@ -131,7 +133,7 @@ Moving a card often does **not** update the issue's own "updated" time. In the d
 | Issue details, labels, closing date | The issue's update time changed | Standard GitHub filter |
 | Everything | Weekly full check | Finds the few missed changes and removed items |
 
-**Size of the first full sync:** 9,115 issues, about 11,500 open and merged pull requests, 8,271 board items and 2,370 releases. Workflow runs are limited to the last 90 days at first, because there are over 30,000 on default branches. This should fit within one hour's quota; Phase 4 will measure it.
+**Size of a full sync, measured in phase 4:** 1,359 requests for 235 repositories, 46 projects, 8,271 board items and all issues, pull requests and releases. The measurement took five minutes through a slower test connection; the database was 24 MB. For each workflow, the latest 30 runs on the default branch are read. Runs of archived repositories are skipped, because they cannot change.
 
 ## 6. Incomplete historical data
 
@@ -176,7 +178,7 @@ This is a manual grant, not a live copy of GitHub permissions. GitHub has an end
 
 ### Secrets and other controls
 
-- Secrets come from environment variables or Docker secrets: OAuth client secret, GitHub App private key and database password. None are stored in the database, so there are no stored credentials to encrypt.
+- Secrets come from environment variables or Docker secrets: OAuth client secret, GitHub token and database password. None are stored in the database, so there are no stored credentials to encrypt.
 - Keys that protect the login cookie are kept in a persistent volume.
 - Logs never contain headers, tokens or response bodies. An automated test checks this.
 - Text from GitHub is shown as plain text, never as HTML. A content security policy blocks external scripts.
@@ -195,8 +197,9 @@ This is a manual grant, not a live copy of GitHub permissions. GitHub has an end
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| An organisation refuses the GitHub App | Medium | Ask now. The test organisation allows development to continue |
-| Status history is not readable with an App token | Low | First task of Phase 3, before anything depends on it. GitHub documents read access to projects for Apps, but not this event specifically |
+| The token leaks, and it can write | Low | Only the three needed scopes, an expiry date, kept in `.env`; move to a GitHub App or a read-only account before others depend on the application |
+| The token expires or its owner loses access | Medium | The Organisations page warns two weeks before; collected data stays |
+| Status history is not readable with a GitHub App, if one replaces the token | Low | Run `tools/github-app-check.mjs` before switching |
 | Board habits differ, so comparisons mislead | High | Coverage next to each figure; no ranking of teams |
 | GitHub changes or limits its API | Medium | One client module; contract tests on recorded, anonymised responses |
 | Private data reaches the wrong user | Low, high impact | Central filter with tests for every endpoint and export |

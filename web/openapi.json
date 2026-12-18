@@ -66,6 +66,192 @@
         }
       }
     },
+    "/api/overview": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getOverview",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listProjects",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/repositories": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listRepositories",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RepositoryView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/report": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getDiscoveryReport",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/relationships": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listRelationships",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelationshipView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sync": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getSync",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "startSync",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/relationships/{projectId}/{repositoryId}": {
+      "put": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "decideRelationship",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "repositoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideRelationship"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/settings": {
       "get": {
         "tags": [
@@ -169,6 +355,27 @@
                 }
               }
             }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "connectOrganisation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectOrganisation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -338,6 +545,60 @@
           }
         }
       }
+    },
+    "/api/admin/github": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getGitHubConnection",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnectionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/organisations/{id}": {
+      "put": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "updateOrganisation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrganisation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -419,11 +680,153 @@
           }
         }
       },
+      "CiCount": {
+        "required": [
+          "state",
+          "repositories"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/CiState"
+          },
+          "repositories": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CiState": {
+        "enum": [
+          "NoWorkflow",
+          "NoRuns",
+          "Passing",
+          "Cancelled",
+          "Unknown",
+          "InProgress",
+          "Failing"
+        ]
+      },
+      "ConnectOrganisation": {
+        "required": [
+          "gitHubId"
+        ],
+        "type": "object",
+        "properties": {
+          "gitHubId": {
+            "type": "string"
+          }
+        }
+      },
+      "DecideRelationship": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/RelationshipDecision"
+          }
+        }
+      },
+      "GitHubConnectionView": {
+        "required": [
+          "isConfigured",
+          "problem",
+          "login",
+          "missingScopes",
+          "expiresAt",
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "isConfigured": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "login": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "missingScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubOrganisation"
+            }
+          }
+        }
+      },
+      "GitHubOrganisation": {
+        "required": [
+          "gitHubId",
+          "login"
+        ],
+        "type": "object",
+        "properties": {
+          "gitHubId": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          }
+        }
+      },
+      "NotCounted": {
+        "required": [
+          "organisations",
+          "forks",
+          "archived",
+          "missing"
+        ],
+        "type": "object",
+        "properties": {
+          "organisations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "archived": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "OrganisationView": {
         "required": [
           "id",
           "login",
-          "lastSuccessfulSync"
+          "lastSuccessfulSync",
+          "isConnected",
+          "countsInTotals"
         ],
         "type": "object",
         "properties": {
@@ -435,6 +838,450 @@
             "type": "string"
           },
           "lastSuccessfulSync": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isConnected": {
+            "type": "boolean"
+          },
+          "countsInTotals": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OverviewView": {
+        "required": [
+          "organisations",
+          "projects",
+          "repositories",
+          "openIssues",
+          "openPullRequests",
+          "ci",
+          "notCounted"
+        ],
+        "type": "object",
+        "properties": {
+          "organisations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "projects": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repositories": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openIssues": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openPullRequests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ci": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiCount"
+            }
+          },
+          "notCounted": {
+            "$ref": "#/components/schemas/NotCounted"
+          }
+        }
+      },
+      "ProjectView": {
+        "required": [
+          "id",
+          "organisation",
+          "number",
+          "title",
+          "description",
+          "url",
+          "isPrivate",
+          "isClosed",
+          "updatedAt",
+          "items",
+          "archivedItems",
+          "withoutStatus",
+          "unreadable",
+          "statuses",
+          "repositories",
+          "missingSince"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "isPrivate": {
+            "type": "boolean"
+          },
+          "isClosed": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "archivedItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "withoutStatus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unreadable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusCount"
+            }
+          },
+          "repositories": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "RelationshipDecision": {
+        "enum": [
+          "None",
+          "Confirmed",
+          "Rejected",
+          "Added"
+        ]
+      },
+      "RelationshipState": {
+        "enum": [
+          "Confirmed",
+          "Inferred",
+          "Rejected"
+        ]
+      },
+      "RelationshipView": {
+        "required": [
+          "projectId",
+          "projectTitle",
+          "repositoryId",
+          "repositoryName",
+          "state",
+          "decision",
+          "isLinked",
+          "itemCount",
+          "inferredReferences",
+          "hasConflict"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projectTitle": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "repositoryName": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RelationshipState"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/RelationshipDecision"
+          },
+          "isLinked": {
+            "type": "boolean"
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inferredReferences": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hasConflict": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportRow": {
+        "required": [
+          "organisation",
+          "isConnected",
+          "includesPrivate",
+          "lastSuccessfulSync",
+          "repositories",
+          "privateRepositories",
+          "archivedRepositories",
+          "forks",
+          "emptyRepositories",
+          "projects",
+          "closedProjects",
+          "boardItems",
+          "archivedBoardItems",
+          "unreadableBoardItems",
+          "issues",
+          "pullRequests",
+          "workflows",
+          "releases",
+          "unreliableCreationDates",
+          "missing"
+        ],
+        "type": "object",
+        "properties": {
+          "organisation": {
+            "type": "string"
+          },
+          "isConnected": {
+            "type": "boolean"
+          },
+          "includesPrivate": {
+            "type": "boolean"
+          },
+          "lastSuccessfulSync": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "repositories": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "privateRepositories": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "archivedRepositories": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "forks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emptyRepositories": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "projects": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closedProjects": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "boardItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "archivedBoardItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unreadableBoardItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issues": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pullRequests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workflows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "releases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unreliableCreationDates": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RepositoryRole": {
+        "enum": [
+          "Code",
+          "Planning",
+          "Fork"
+        ]
+      },
+      "RepositoryView": {
+        "required": [
+          "id",
+          "organisation",
+          "name",
+          "description",
+          "url",
+          "isPrivate",
+          "language",
+          "role",
+          "isArchived",
+          "isEmpty",
+          "lastCommitAt",
+          "lastHumanCommitAt",
+          "openIssues",
+          "openPullRequests",
+          "latestRelease",
+          "latestReleaseAt",
+          "latestTag",
+          "ci",
+          "projects",
+          "missingSince"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "isPrivate": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/RepositoryRole"
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "isEmpty": {
+            "type": "boolean"
+          },
+          "lastCommitAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastHumanCommitAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "openIssues": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openPullRequests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latestRelease": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestReleaseAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "latestTag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ci": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CiState"
+              }
+            ]
+          },
+          "projects": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingSince": {
             "type": [
               "null",
               "string"
@@ -551,6 +1398,154 @@
             "type": "string"
           },
           "isOverridden": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StatusCount": {
+        "required": [
+          "name",
+          "isCurrent",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "isCurrent": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SyncMessageView": {
+        "required": [
+          "organisation",
+          "subject",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "organisation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SyncRunView": {
+        "required": [
+          "id",
+          "state",
+          "createdAt",
+          "finishedAt",
+          "waitingUntil",
+          "organisations",
+          "requests",
+          "messages",
+          "hiddenMessages"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SyncState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "waitingUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "organisations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncMessageView"
+            }
+          },
+          "hiddenMessages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SyncState": {
+        "enum": [
+          "Queued",
+          "Running",
+          "Succeeded",
+          "CompletedWithErrors",
+          "Failed",
+          "Interrupted"
+        ]
+      },
+      "SyncView": {
+        "required": [
+          "isConfigured",
+          "latest"
+        ],
+        "type": "object",
+        "properties": {
+          "isConfigured": {
+            "type": "boolean"
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncRunView"
+              }
+            ]
+          }
+        }
+      },
+      "UpdateOrganisation": {
+        "required": [
+          "isConnected",
+          "countsInTotals"
+        ],
+        "type": "object",
+        "properties": {
+          "isConnected": {
+            "type": "boolean"
+          },
+          "countsInTotals": {
             "type": "boolean"
           }
         }

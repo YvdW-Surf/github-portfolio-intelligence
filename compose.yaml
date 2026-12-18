@@ -13,6 +13,7 @@ services:
       App__KeyPath: /keys
       GitHub__ClientId: ${GITHUB_CLIENT_ID:-}
       GitHub__ClientSecret: ${GITHUB_CLIENT_SECRET:-}
+      GitHub__Token: ${PORTFOLIO_GITHUB_TOKEN:-}
       ConnectionStrings__Portfolio: Host=db;Database=portfolio;Username=portfolio;Password=${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
     volumes: ["keys:/keys"]
     read_only: true

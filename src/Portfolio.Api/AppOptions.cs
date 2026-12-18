@@ -22,6 +22,8 @@ public sealed class GitHubOptions
 {
     public string ClientId { get; set; } = "";
     public string ClientSecret { get; set; } = "";
+    /// <summary>Personal access token for reading organisation data. Separate from sign-in.</summary>
+    public string? Token { get; set; }
     public string WebUrl { get; set; } = "https://github.com/";
     public string ApiUrl { get; set; } = "https://api.github.com/";
     /// <summary>Only differs from WebUrl when the server reaches GitHub through another address, as in end-to-end tests.</summary>

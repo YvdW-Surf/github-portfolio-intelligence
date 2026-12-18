@@ -1,13 +1,16 @@
 import { ActionIcon, Alert, AppShell, Badge, Box, Burger, Button, Card, Center, Group, Loader, Menu, NavLink, Stack, Text, Title, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconBrandGithub, IconBuilding, IconChartLine, IconDeviceDesktop, IconFolders, IconGitFork, IconHistory, IconLayoutDashboard,
+  IconBrandGithub, IconBuilding, IconChartLine, IconClipboardList, IconDeviceDesktop, IconFolders, IconGitFork, IconHistory, IconLayoutDashboard,
   IconLogout, IconMoon, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { client, unwrap, useSession, type Session } from './api';
+import { SyncBar } from './SyncBar';
 import { AuditPage } from './pages/AuditPage';
+import { PortfolioPage, ProjectsPage, RelationshipsPage, ReportPage, RepositoriesPage } from './pages/DataPages';
 import { OrganisationsPage } from './pages/OrganisationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
@@ -16,11 +19,12 @@ import { Empty, ErrorMessage, Loaded, Page } from './ui';
 type SignedIn = NonNullable<Session['user']>;
 
 const main = [
-  { path: '/', label: 'Portfolio', icon: IconLayoutDashboard, text: 'Key figures, trends and what needs attention across all organisations.' },
-  { path: '/projects', label: 'Projects', icon: IconFolders, text: 'All projects with their flow figures and connected repositories.' },
-  { path: '/repositories', label: 'Repositories', icon: IconGitFork, text: 'All repositories with activity, releases and CI state.' },
-  { path: '/flow', label: 'Flow analytics', icon: IconChartLine, text: 'Compare organisations, projects and periods.' },
-  { path: '/relationships', label: 'Relationships', icon: IconTopologyStar3, text: 'Which repositories belong to which projects.' },
+  { path: '/', label: 'Portfolio', icon: IconLayoutDashboard, page: () => <PortfolioPage /> },
+  { path: '/projects', label: 'Projects', icon: IconFolders, page: () => <ProjectsPage /> },
+  { path: '/repositories', label: 'Repositories', icon: IconGitFork, page: () => <RepositoriesPage /> },
+  { path: '/flow', label: 'Flow analytics', icon: IconChartLine, page: () => <FlowPage /> },
+  { path: '/relationships', label: 'Relationships', icon: IconTopologyStar3, page: (canEdit: boolean) => <RelationshipsPage canEdit={canEdit} /> },
+  { path: '/report', label: 'Discovery report', icon: IconClipboardList, page: () => <ReportPage /> },
 ];
 const administration = [
   { path: '/admin/users', label: 'Users', icon: IconUsers, page: <UsersPage /> },
@@ -63,6 +67,7 @@ function Frame({ user }: { user: SignedIn }) {
   const [opened, { toggle, close }] = useDisclosure();
   const { pathname } = useLocation();
   const isAdministrator = user.role === 'Administrator';
+  const canEdit = user.role !== 'Viewer';
   const link = ({ path, label, icon: LinkIcon }: { path: string; label: string; icon: Icon }) => (
     <NavLink key={path} component={Link} to={path} label={label} leftSection={<LinkIcon size={18} aria-hidden />} active={pathname === path}
       aria-current={pathname === path ? 'page' : undefined} onClick={close} />
@@ -84,8 +89,9 @@ function Frame({ user }: { user: SignedIn }) {
       </AppShell.Navbar>
       <AppShell.Main>
         <Box maw={1200} mx="auto">
+          <SyncBar canStart={canEdit} />
           <Routes>
-            {main.map((m) => <Route key={m.path} path={m.path} element={<DataPage {...m} isAdministrator={isAdministrator} />} />)}
+            {main.map((m) => <Route key={m.path} path={m.path} element={<WithAccess {...m} isAdministrator={isAdministrator}>{m.page(canEdit)}</WithAccess>} />)}
             {isAdministrator && administration.map((a) => <Route key={a.path} path={a.path} element={a.page} />)}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -95,20 +101,27 @@ function Frame({ user }: { user: SignedIn }) {
   );
 }
 
-/** The data pages explain why they are empty until discovery is built in phase 4. */
-function DataPage({ label, text, icon, isAdministrator }: (typeof main)[number] & { isAdministrator: boolean }) {
+/** Data pages need access to at least one organisation. Without it they explain what to do. */
+function WithAccess({ label, icon, isAdministrator, children }: { label: string; icon: Icon; isAdministrator: boolean; children: ReactNode }) {
   const organisations = useQuery({ queryKey: ['organisations'], queryFn: () => unwrap(client.GET('/api/organisations')) });
+  if (organisations.data?.some((o) => o.lastSuccessfulSync !== null)) return children;
+  if (organisations.data?.length)
+    return <Stack><Empty icon={icon} title="No complete synchronisation yet">You have access to {organisations.data.map((o) => o.login).join(', ')}. Until a first synchronisation is complete, figures can be too low.</Empty>{children}</Stack>;
   return (
-    <Page title={label} description={text}>
+    <Page title={label}>
       <Loaded query={organisations}>
-        {(list) => list.length > 0
-          ? <Empty icon={icon} title="No data collected yet">You have access to {list.map((o) => o.login).join(', ')}. Data appears after the first synchronisation.</Empty>
-          : <Empty icon={icon} title="You have no organisations yet">
-              {isAdministrator ? <>Administrators also need access to see data. You can give it on the <Link to="/admin/users">Users</Link> page once an organisation is connected.</> : 'Ask an administrator to give you access to an organisation.'}
-            </Empty>}
+        {() => (
+          <Empty icon={icon} title="You have no organisations yet">
+            {isAdministrator ? <>Connect an organisation on the <Link to="/admin/organisations">Organisations</Link> page, then give people access on the <Link to="/admin/users">Users</Link> page. Administrators need access too.</> : 'Ask an administrator to give you access to an organisation.'}
+          </Empty>
+        )}
       </Loaded>
     </Page>
   );
+}
+
+function FlowPage() {
+  return <Page title="Flow analytics" description="Compare organisations, projects and periods."><Empty icon={IconChartLine} title="Not available yet">Flow figures need the status history of cards (phase 5) and the meaning of each status (phase 6).</Empty></Page>;
 }
 
 const themes = [['light', 'Light', IconSun], ['dark', 'Dark', IconMoon], ['auto', 'Same as device', IconDeviceDesktop]] as const;

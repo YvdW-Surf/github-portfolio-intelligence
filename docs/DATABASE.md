@@ -30,6 +30,8 @@ erDiagram
     text github_id UK
     text login
     bigint installation_id
+    boolean is_connected
+    boolean counts_in_totals
     timestamptz last_successful_sync
   }
   repository {
@@ -37,10 +39,10 @@ erDiagram
     text github_id UK
     text full_name
     text visibility
-    text role "code, planning, fork, infrastructure"
+    text role "code, planning, fork"
     timestamptz last_commit_at
     timestamptz last_human_commit_at
-    timestamptz archived_at
+    boolean is_archived
     timestamptz missing_since
   }
   project {
@@ -77,9 +79,11 @@ erDiagram
     text close_reason
     text issue_type
     text_array labels
+    text_array referenced_from
     timestamptz created_at
     timestamptz closed_at
     boolean created_at_unreliable
+    timestamptz missing_since
   }
   project_item {
     bigint id PK
@@ -227,12 +231,12 @@ erDiagram
   }
   sync_run {
     bigint id PK
-    text trigger
     text state
     timestamptz started_at
     timestamptz finished_at
     timestamptz heartbeat_at
-    jsonb counts
+    timestamptz waiting_until
+    int requests "and counters per kind"
   }
   sync_checkpoint {
     bigint organisation_id PK
@@ -243,7 +247,8 @@ erDiagram
   sync_message {
     bigint id PK
     bigint sync_run_id FK
-    text severity
+    bigint organisation_id FK
+    boolean is_private
     text subject
     text message
   }
@@ -292,6 +297,6 @@ erDiagram
 | Roles, UserRoles | `role` on the user | Three fixed roles |
 | Global, organisation and project settings | `setting` with a scope | One way to handle overrides |
 | MetricSnapshots | Left out | Calculated on request; see [ARCHITECTURE.md](ARCHITECTURE.md#2-main-decisions) |
-| GitHubAppInstallations, GitHubConnections | `installation_id` on the organisation | One installation per organisation |
+| GitHubAppInstallations, GitHubConnections | `is_connected` on the organisation; `installation_id` stays empty until a GitHub App is used | One token for all organisations |
 | SavedViews, DashboardLayouts, UserPreferences | `saved_view` with `kind` | All are personal, named content |
 | Not present | `organisation_access` | Private data needs explicit permission |

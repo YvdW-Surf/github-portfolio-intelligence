@@ -1,10 +1,28 @@
-// Minimal stand-in for GitHub sign-in, used only by the end-to-end tests.
+// Minimal stand-in for GitHub, used only by the end-to-end tests: sign-in and a little made-up data.
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const pending = new Map();
 const idOf = (login) => [...login].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1_000_000_007, 7);
 const user = (login) => ({ id: idOf(login), login, type: 'User' });
+
+const day = '2026-12-01T09:00:00Z';
+const total = (totalCount) => ({ totalCount });
+const page = (...nodes) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
+const repository = (name, issues) => ({
+  id: `R_${name}`, name, nameWithOwner: `demo-organisation/${name}`, description: null, url: `https://github.test/${name}`, visibility: 'PUBLIC', createdAt: day, isArchived: false, isFork: false, isEmpty: false,
+  primaryLanguage: { name: 'PHP' }, repositoryTopics: { nodes: [] }, defaultBranchRef: { name: 'main', target: { committedDate: day, history: { nodes: [{ committedDate: day, author: { name: 'Someone', user: null } }] } } },
+  openIssues: total(issues), issues: total(issues), openPullRequests: total(0), pullRequests: total(0), releases: total(0), refs: { totalCount: 0, nodes: [] },
+});
+const issue = { __typename: 'Issue', id: 'I_1', number: 1, title: 'First ticket', url: 'https://github.test/i', state: 'OPEN', createdAt: day, closedAt: null, updatedAt: day, stateReason: null, issueType: null,
+  repository: { id: 'R_gateway', nameWithOwner: 'demo-organisation/gateway', visibility: 'PUBLIC' }, labels: { nodes: [] },
+  timelineItems: { nodes: [{ isCrossRepository: true, source: { repository: { id: 'R_handbook' } } }] } };
+const board = { id: 'P_1', number: 1, title: 'Roadmap', shortDescription: null, url: 'https://github.test/p', public: true, closed: false, updatedAt: day,
+  repositories: { totalCount: 0, nodes: [] }, field: { options: [{ name: 'To do' }, { name: 'Done' }] } };
+const answer = (query) => query.includes('projectsV2') ? { organization: { projectsV2: page(board) } }
+  : query.includes('{organization') ? { organization: { repositories: page(repository('gateway', 1), repository('handbook', 0)) } }
+  : query.includes('node(id') ? { node: { items: page({ id: 'C_1', isArchived: false, updatedAt: day, fieldValueByName: { name: 'To do' }, content: issue }) } }
+  : { repository: { issues: page(issue) } };
 
 createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost:5091');
@@ -29,6 +47,17 @@ createServer(async (request, response) => {
     pending.delete(form.get('code'));
     const valid = grant && form.get('client_secret') === 'e2e-secret' && createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') === grant.challenge;
     return valid ? json({ access_token: `fake_${grant.login}`, token_type: 'bearer' }) : json({ error: 'bad_verification_code' });
+  }
+  if (request.headers.authorization === 'Bearer e2e-data-token') {
+    if (url.pathname === '/graphql') {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      return json({ data: answer(JSON.parse(body).query) });
+    }
+    if (url.pathname === '/user') { response.setHeader('x-oauth-scopes', 'repo, read:org, read:project'); return json({ login: 'data-reader' }); }
+    if (url.pathname === '/user/orgs') return json([{ id: 1, node_id: 'O_1', login: 'demo-organisation' }]);
+    if (url.pathname.endsWith('/actions/workflows')) return json({ workflows: url.pathname.includes('gateway') ? [{ id: 5, name: 'Build', path: '.github/workflows/build.yml', html_url: 'https://github.test/w', state: 'active' }] : [] });
+    return json({ workflow_runs: [{ id: 50, status: 'completed', conclusion: 'failure', head_branch: 'main', event: 'push', html_url: 'https://github.test/r', run_started_at: day, created_at: day, updated_at: day }] });
   }
   if (url.pathname === '/user') return json(user(request.headers.authorization.slice('Bearer fake_'.length)));
   const login = url.pathname.match(/^\/users\/([\w-]+)$/)?.[1];

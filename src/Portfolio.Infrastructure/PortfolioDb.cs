@@ -12,6 +12,16 @@ public class PortfolioDb(DbContextOptions<PortfolioDb> options) : DbContext(opti
     public DbSet<Organisation> Organisations => Set<Organisation>();
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<Repository> Repositories => Set<Repository>();
+    public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectRepository> ProjectRepositories => Set<ProjectRepository>();
+    public DbSet<WorkItem> WorkItems => Set<WorkItem>();
+    public DbSet<ProjectItem> ProjectItems => Set<ProjectItem>();
+    public DbSet<Workflow> Workflows => Set<Workflow>();
+    public DbSet<WorkflowRun> WorkflowRuns => Set<WorkflowRun>();
+    public DbSet<Release> Releases => Set<Release>();
+    public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
+    public DbSet<SyncMessage> SyncMessages => Set<SyncMessage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -54,6 +64,7 @@ public class PortfolioDb(DbContextOptions<PortfolioDb> options) : DbContext(opti
             e.Property(x => x.NewValue).HasColumnType("jsonb");
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
+        PortfolioModel.Configure(b);
     }
 
     public async Task<T> ExclusiveAsync<T>(string name, Func<Task<T>> work, CancellationToken ct)
@@ -64,6 +75,24 @@ public class PortfolioDb(DbContextOptions<PortfolioDb> options) : DbContext(opti
         await transaction.CommitAsync(ct);
         return result;
     }
+
+    public Task RecalculateRelationshipsAsync(CancellationToken ct) => Database.ExecuteSqlRawAsync("""
+        WITH items AS (
+            SELECT i.project_id, w.repository_id, count(*)::int AS items
+            FROM project_item i JOIN work_item w ON w.id = i.work_item_id
+            WHERE i.missing_since IS NULL AND w.repository_id IS NOT NULL GROUP BY 1, 2),
+        refs AS (
+            SELECT i.project_id, r.id AS repository_id, count(*)::int AS refs
+            FROM project_item i JOIN work_item w ON w.id = i.work_item_id CROSS JOIN LATERAL unnest(w.referenced_from) AS source JOIN repository r ON r.github_id = source
+            WHERE i.missing_since IS NULL GROUP BY 1, 2),
+        found AS (SELECT project_id, repository_id, coalesce(items, 0) AS items, coalesce(refs, 0) AS refs FROM items FULL JOIN refs USING (project_id, repository_id)),
+        cleared AS (
+            UPDATE project_repository p SET item_count = 0, inferred_references = 0
+            WHERE NOT EXISTS (SELECT 1 FROM found f WHERE f.project_id = p.project_id AND f.repository_id = p.repository_id))
+        INSERT INTO project_repository (project_id, repository_id, is_linked, item_count, inferred_references, decision)
+        SELECT project_id, repository_id, false, items, refs, 'None' FROM found
+        ON CONFLICT (project_id, repository_id) DO UPDATE SET item_count = excluded.item_count, inferred_references = excluded.inferred_references
+        """, ct);
 
     public static void Configure(DbContextOptionsBuilder options, string connection) =>
         options.UseNpgsql(connection).UseSnakeCaseNamingConvention();
