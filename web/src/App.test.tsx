@@ -61,6 +61,28 @@ test('adding a user sends the security token and shows the server message on fai
   expect(await post.json()).toEqual({ login: 'nobody', role: 'Viewer' });
 });
 
+test('a user added while the list is still loading appears in it', async () => {
+  session('Administrator');
+  const user = (id: number, login: string) => ({ id, login, role: 'Viewer', isActive: true, lastSignInAt: null, access: [] });
+  let answerFirst = () => {};
+  const first = new Promise<void>((resolve) => { answerFirst = resolve; });
+  let lists = 0;
+  const reply = globalThis.fetch;
+  vi.stubGlobal('fetch', async (request: Request) => {
+    if (request.method !== 'GET' || !request.url.endsWith('/api/admin/users') || lists++ > 0) return reply(request);
+    await first;
+    return new Response(JSON.stringify([user(1, 'sam')]), { headers: { 'content-type': 'application/json' } });
+  });
+  routes['GET /api/admin/users'] = { body: [user(1, 'sam'), user(2, 'robin')] };
+  routes['POST /api/admin/users'] = { body: user(2, 'robin') };
+  open('/admin/users');
+  await userEvent.type(await screen.findByLabelText(/GitHub username/), 'robin');
+  await userEvent.click(screen.getByRole('button', { name: 'Add user' }));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  answerFirst();
+  expect(await screen.findByRole('button', { name: 'Edit robin' })).toBeTruthy();
+});
+
 test('a server error shows its reference and can be retried', async () => {
   session('Administrator');
   routes['GET /api/admin/users'] = { status: 500, body: { title: 'Something went wrong.', reference: 'abc-123' } };

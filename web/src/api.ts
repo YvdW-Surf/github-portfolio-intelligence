@@ -53,6 +53,10 @@ export function useChange<V, T>(change: (variables: V) => Promise<T>, ...refresh
   const queries = useQueryClient();
   return useMutation({
     mutationFn: change,
-    onSuccess: () => Promise.all([...refresh, 'audit'].map((key) => queries.invalidateQueries({ queryKey: [key] }))),
+    onSuccess: () => Promise.all([...refresh, 'audit'].map(async (key) => {
+      // A first load that is still under way can hold the old situation, and refreshing alone would wait for that one.
+      await queries.cancelQueries({ queryKey: [key] });
+      await queries.invalidateQueries({ queryKey: [key] });
+    })),
   });
 }
