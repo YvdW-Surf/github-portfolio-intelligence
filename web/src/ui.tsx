@@ -1,8 +1,28 @@
 import { Alert, Button, Center, Group, Loader, Stack, Text, Title } from '@mantine/core';
-import { IconAlertTriangle, type Icon } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBan, IconCircleCheck, IconCircleX, IconMinus, IconPlayerPlay, IconQuestionMark, type Icon } from '@tabler/icons-react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { ApiError } from './api';
+import { ApiError, type CiState } from './api';
+
+export const number = (value: number) => value.toLocaleString();
+export const plural = (count: number, one: string, many = one + 's') => `${number(count)} ${count === 1 ? one : many}`;
+export const formatDate = (value: string, withTime = false) =>
+  new Date(value).toLocaleString(undefined, withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
+
+export const ciLabels: Record<CiState, [label: string, icon: Icon, color: string]> = {
+  Failing: ['Failing', IconCircleX, 'var(--state-critical)'],
+  InProgress: ['Running', IconPlayerPlay, 'var(--flow-wip)'],
+  Unknown: ['Unknown', IconQuestionMark, 'var(--flow-todo)'],
+  Cancelled: ['Cancelled', IconBan, 'var(--state-warning)'],
+  Passing: ['Passing', IconCircleCheck, 'var(--state-healthy)'],
+  NoRuns: ['No runs', IconMinus, 'var(--flow-todo)'],
+  NoWorkflow: ['No own workflow', IconMinus, 'var(--flow-todo)'],
+};
+
+export function CiLabel({ state }: { state: CiState }) {
+  const [label, StateIcon, color] = ciLabels[state];
+  return <Group gap={6} wrap="nowrap" c={color}><StateIcon size={16} aria-hidden /><Text size="sm" c={color}>{label}</Text></Group>;
+}
 
 export function Page({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (

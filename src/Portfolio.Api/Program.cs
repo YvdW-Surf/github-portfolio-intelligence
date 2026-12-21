@@ -22,7 +22,7 @@ var publicUrl = appOptions.ParsePublicUrl();
 var connection = builder.Configuration.GetConnectionString("Portfolio") ?? throw new InvalidOperationException("ConnectionStrings:Portfolio is required.");
 
 builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
-builder.Services.AddPortfolio(connection, new Uri(gitHub.ApiUrl));
+builder.Services.AddPortfolio(connection, new Uri(gitHub.ApiUrl), gitHub.Token);
 builder.Services.AddSignIn(appOptions, gitHub);
 var keys = builder.Services.AddDataProtection().SetApplicationName("portfolio");
 if (!string.IsNullOrEmpty(appOptions.KeyPath)) keys.PersistKeysToFileSystem(new DirectoryInfo(appOptions.KeyPath));

@@ -28,7 +28,12 @@ public class Organisation
     public long Id { get; set; }
     public required string GitHubId { get; set; }
     public required string Login { get; set; }
+    /// <summary>For a GitHub App later. Not used with a personal access token.</summary>
     public long? InstallationId { get; set; }
+    /// <summary>Set by an administrator. Only connected organisations are synchronised.</summary>
+    public bool IsConnected { get; set; }
+    /// <summary>False for example for a test organisation: shown everywhere, but not part of portfolio totals.</summary>
+    public bool CountsInTotals { get; set; } = true;
     public DateTimeOffset? LastSuccessfulSync { get; set; }
 }
 

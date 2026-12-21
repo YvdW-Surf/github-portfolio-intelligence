@@ -15,6 +15,7 @@ using Portfolio.Api;
 using Portfolio.Application;
 using Portfolio.Domain;
 using Portfolio.Infrastructure;
+using Portfolio.Infrastructure.GitHub;
 using Portfolio.Tests;
 using Testcontainers.PostgreSql;
 
@@ -28,7 +29,13 @@ public sealed class PostgresServer : IAsyncLifetime
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine").Build();
     public async ValueTask InitializeAsync() => await container.StartAsync();
     public ValueTask DisposeAsync() => container.DisposeAsync();
-    public string NewDatabase() => new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = $"test_{Guid.NewGuid():N}" }.ConnectionString;
+    public string NewDatabase()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = $"test_{Guid.NewGuid():N}" };
+        // When the tests run in a container themselves. The proxy of Docker Desktop drops connections when many tests start at once.
+        if (Environment.GetEnvironmentVariable("TEST_DATABASE_DIRECT") == "1") (connection.Host, connection.Port) = (container.IpAddress, 5432);
+        return connection.ConnectionString;
+    }
 }
 
 /// <summary>Behaves like GitHub for sign-in and user lookup. The sign-in code is the login.</summary>
@@ -80,6 +87,7 @@ public sealed class App(string connection) : WebApplicationFactory<Program>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     public LogCapture Logs { get; } = new();
     public bool VerboseLogs { get; init; }
+    public FakePortfolio Portfolio { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -89,12 +97,14 @@ public sealed class App(string connection) : WebApplicationFactory<Program>
         builder.UseSetting("App:FirstAdministrator", Admin);
         builder.UseSetting("GitHub:ClientId", "client");
         builder.UseSetting("GitHub:ClientSecret", ClientSecret);
+        builder.UseSetting("GitHub:Token", FakePortfolio.Token);
         if (VerboseLogs) foreach (var category in new[] { "Default", "Microsoft.AspNetCore", "Microsoft.EntityFrameworkCore", "System.Net.Http" }) builder.UseSetting($"Logging:LogLevel:{category}", "Trace");
         builder.ConfigureLogging(l => l.ClearProviders().AddProvider(Logs));
         builder.ConfigureServices(s =>
         {
             s.Configure<OAuthOptions>(Authentication.GitHub, o => o.BackchannelHttpHandler = new FakeGitHub());
             s.AddHttpClient(nameof(IGitHubUserLookup)).ConfigurePrimaryHttpMessageHandler(() => new FakeGitHub());
+            s.AddHttpClient(nameof(GitHubTransport)).ConfigurePrimaryHttpMessageHandler(() => Portfolio);
         });
     }
 

@@ -10,7 +10,10 @@ namespace Portfolio.Api;
 
 public sealed record SessionUser(long Id, string Login, Role Role);
 public sealed record SessionView(bool SignInConfigured, SessionUser? User, string CsrfToken);
-public sealed record OrganisationView(long Id, string Login, DateTimeOffset? LastSuccessfulSync);
+public sealed record OrganisationView(long Id, string Login, DateTimeOffset? LastSuccessfulSync, bool IsConnected, bool CountsInTotals);
+public sealed record ConnectOrganisation(string GitHubId);
+public sealed record UpdateOrganisation(bool IsConnected, bool CountsInTotals);
+public sealed record DecideRelationship(RelationshipDecision Decision);
 public sealed record AddUser(string Login, Role Role);
 public sealed record UpdateUser(Role Role, bool IsActive);
 public sealed record SetAccess(IReadOnlyList<AccessGrant> Access);
@@ -48,6 +51,23 @@ public static class Endpoints
             return await Organisations(db.Organisations.Where(o => visible.Contains(o.Id)), ct);
         }).WithName("listOrganisations");
 
+        api.MapGet("/overview", async (HttpContext http, UserService users, PortfolioQueries data, CancellationToken ct) => await data.OverviewAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("getOverview");
+        api.MapGet("/projects", async (HttpContext http, UserService users, PortfolioQueries data, CancellationToken ct) => await data.ProjectsAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listProjects");
+        api.MapGet("/repositories", async (HttpContext http, UserService users, PortfolioQueries data, CancellationToken ct) => await data.RepositoriesAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listRepositories");
+        api.MapGet("/report", async (HttpContext http, UserService users, PortfolioQueries data, CancellationToken ct) => await data.ReportAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("getDiscoveryReport");
+        api.MapGet("/relationships", async (HttpContext http, UserService users, RelationshipService data, CancellationToken ct) => await data.ListAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listRelationships");
+        api.MapGet("/sync", async (HttpContext http, UserService users, SyncService data, CancellationToken ct) => await data.LatestAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("getSync");
+        api.MapPut("/relationships/{projectId:long}/{repositoryId:long}", async Task<NoContent> (long projectId, long repositoryId, DecideRelationship body, HttpContext http, UserService users, RelationshipService relationships, CancellationToken ct) =>
+        {
+            await relationships.DecideAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), projectId, repositoryId, body.Decision, ct);
+            return TypedResults.NoContent();
+        }).RequireAuthorization(Authentication.EditorPolicy).WithName("decideRelationship");
+        api.MapPost("/sync", async Task<NoContent> (HttpContext http, SyncService sync, CancellationToken ct) =>
+        {
+            await sync.StartAsync(http.User.UserId(), ct);
+            return TypedResults.NoContent();
+        }).RequireAuthorization(Authentication.EditorPolicy).WithName("startSync");
+
         api.MapGet("/settings", (long? organisationId, SettingService settings, CancellationToken ct) => settings.ListAsync(organisationId, ct))
             .RequireAuthorization(Authentication.AdministratorPolicy).WithName("listSettings");
         api.MapPut("/settings/{key}", (string key, long? organisationId, SetSetting body, HttpContext http, SettingService settings, CancellationToken ct) =>
@@ -71,9 +91,21 @@ public static class Endpoints
                    orderby a.Id descending
                    select new AuditView(a.Id, u == null ? null : u.Login, a.Action, a.Subject, a.OldValue, a.NewValue, a.OccurredAt)).Take(50).ToListAsync(ct)).WithName("listAudit");
 
+        admin.MapGet("/github", (OrganisationService organisations, CancellationToken ct) => organisations.ConnectionAsync(ct)).WithName("getGitHubConnection");
+        admin.MapPost("/organisations", async Task<NoContent> (ConnectOrganisation body, HttpContext http, OrganisationService organisations, CancellationToken ct) =>
+        {
+            await organisations.ConnectAsync(http.User.UserId(), body.GitHubId, ct);
+            return TypedResults.NoContent();
+        }).WithName("connectOrganisation");
+        admin.MapPut("/organisations/{id:long}", async Task<NoContent> (long id, UpdateOrganisation body, HttpContext http, OrganisationService organisations, CancellationToken ct) =>
+        {
+            await organisations.UpdateAsync(http.User.UserId(), id, body.IsConnected, body.CountsInTotals, ct);
+            return TypedResults.NoContent();
+        }).WithName("updateOrganisation");
+
         app.MapFallback("/api/{**path}", () => Results.Problem(title: "Not found.", statusCode: 404));
     }
 
     private static Task<List<OrganisationView>> Organisations(IQueryable<Organisation> source, CancellationToken ct) =>
-        source.AsNoTracking().OrderBy(o => o.Login).Select(o => new OrganisationView(o.Id, o.Login, o.LastSuccessfulSync)).ToListAsync(ct);
+        source.AsNoTracking().OrderBy(o => o.Login).Select(o => new OrganisationView(o.Id, o.Login, o.LastSuccessfulSync, o.IsConnected, o.CountsInTotals)).ToListAsync(ct);
 }

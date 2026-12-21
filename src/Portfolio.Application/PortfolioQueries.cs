@@ -1,0 +1,126 @@
+using Microsoft.EntityFrameworkCore;
+using Portfolio.Domain;
+
+namespace Portfolio.Application;
+
+/// <param name="Ci">Null for archived repositories: their runs are not read.</param>
+public sealed record RepositoryView(long Id, string Organisation, string Name, string? Description, string Url, bool IsPrivate, string? Language, RepositoryRole Role, bool IsArchived, bool IsEmpty,
+    DateTimeOffset? LastCommitAt, DateTimeOffset? LastHumanCommitAt, int OpenIssues, int OpenPullRequests, string? LatestRelease, DateTimeOffset? LatestReleaseAt, string? LatestTag, CiState? Ci, int Projects, DateTimeOffset? MissingSince);
+public sealed record StatusCount(string Name, bool IsCurrent, int Items);
+public sealed record ProjectView(long Id, string Organisation, int Number, string Title, string? Description, string Url, bool IsPrivate, bool IsClosed, DateTimeOffset UpdatedAt,
+    int Items, int ArchivedItems, int WithoutStatus, int Unreadable, IReadOnlyList<StatusCount> Statuses, int Repositories, DateTimeOffset? MissingSince);
+public sealed record CiCount(CiState State, int Repositories);
+public sealed record NotCounted(IReadOnlyList<string> Organisations, int Forks, int Archived, int Missing);
+public sealed record OverviewView(int Organisations, int Projects, int Repositories, int OpenIssues, int OpenPullRequests, IReadOnlyList<CiCount> Ci, NotCounted NotCounted);
+public sealed record ReportRow(string Organisation, bool IsConnected, bool IncludesPrivate, DateTimeOffset? LastSuccessfulSync, int Repositories, int PrivateRepositories, int ArchivedRepositories, int Forks, int EmptyRepositories,
+    int Projects, int ClosedProjects, int BoardItems, int ArchivedBoardItems, int UnreadableBoardItems, int Issues, int PullRequests, int Workflows, int Releases, int UnreliableCreationDates, int Missing);
+
+/// <summary>Read-only pages. Every query starts from what the user may see, so that totals never include hidden data.</summary>
+public class PortfolioQueries(IPortfolioDb db)
+{
+    public async Task<OverviewView> OverviewAsync(AccessScope scope, CancellationToken ct)
+    {
+        var organisations = await Organisations(scope).ToListAsync(ct);
+        var counted = organisations.Where(o => o.CountsInTotals).Select(o => o.Login).ToHashSet();
+        var all = (await RepositoriesAsync(scope, ct)).Where(r => counted.Contains(r.Organisation)).ToList();
+        // One reason per repository, so that the numbers add up.
+        var present = all.Where(r => r.MissingSince is null).ToList();
+        var active = present.Where(r => !r.IsArchived).ToList();
+        var included = active.Where(r => r.Role != RepositoryRole.Fork).ToList();
+        var projects = (await ProjectsAsync(scope, ct)).Count(p => counted.Contains(p.Organisation) && p is { MissingSince: null, IsClosed: false });
+        return new(counted.Count, projects, included.Count, included.Sum(r => r.OpenIssues), included.Sum(r => r.OpenPullRequests),
+            [.. included.GroupBy(r => r.Ci!.Value).OrderByDescending(g => g.Key).Select(g => new CiCount(g.Key, g.Count()))],
+            new([.. organisations.Where(o => !o.CountsInTotals).Select(o => o.Login)], active.Count - included.Count, present.Count - active.Count, all.Count - present.Count));
+    }
+
+    public async Task<IReadOnlyList<RepositoryView>> RepositoriesAsync(AccessScope scope, CancellationToken ct)
+    {
+        var organisations = await Organisations(scope).ToDictionaryAsync(o => o.Id, o => o.Login, ct);
+        var repositories = await db.Repositories.AsNoTracking().VisibleTo(scope).OrderBy(r => r.FullName).ToListAsync(ct);
+        var visible = db.Repositories.VisibleTo(scope).Select(r => r.Id);
+        var ci = (await db.Workflows.Where(w => visible.Contains(w.RepositoryId) && w.IsActive && !w.IsGitHubManaged && w.MissingSince == null)
+            .Select(w => new { w.RepositoryId, w.State }).ToListAsync(ct)).ToLookup(w => w.RepositoryId, w => w.State);
+        var releases = (await db.Releases.Where(r => visible.Contains(r.RepositoryId) && r.PublishedAt != null && !r.IsDraft && r.MissingSince == null)
+            .Select(r => new { r.RepositoryId, r.Tag, r.PublishedAt }).ToListAsync(ct)).GroupBy(r => r.RepositoryId).ToDictionary(g => g.Key, g => g.MaxBy(r => r.PublishedAt)!);
+        var projects = (await ConfirmedAsync(scope, ct)).CountBy(x => x.RepositoryId).ToDictionary();
+        return [.. repositories.Select(r => new RepositoryView(r.Id, organisations[r.OrganisationId], r.Name, r.Description, r.Url, r.IsPrivate, r.PrimaryLanguage, r.Role, r.IsArchived, r.IsEmpty,
+            r.LastCommitAt, r.LastHumanCommitAt, r.OpenIssues, r.OpenPullRequests, releases.GetValueOrDefault(r.Id)?.Tag, releases.GetValueOrDefault(r.Id)?.PublishedAt, r.LatestTag,
+            r.IsArchived ? null : Domain.Ci.OfRepository(ci[r.Id]), projects.GetValueOrDefault(r.Id), r.MissingSince))];
+    }
+
+    public async Task<IReadOnlyList<ProjectView>> ProjectsAsync(AccessScope scope, CancellationToken ct)
+    {
+        var organisations = await Organisations(scope).ToDictionaryAsync(o => o.Id, o => o.Login, ct);
+        var projects = await db.Projects.AsNoTracking().VisibleTo(scope).Include(p => p.Statuses).OrderBy(p => p.Title).ToListAsync(ct);
+        var counts = (await BoardItems(scope).GroupBy(i => new { i.ProjectId, i.CurrentStatus })
+            .Select(g => new { g.Key.ProjectId, g.Key.CurrentStatus, Items = g.Count(), Archived = g.Count(i => i.IsArchived), Unreadable = g.Count(i => i.WorkItemId == null) }).ToListAsync(ct)).ToLookup(x => x.ProjectId);
+        var repositories = (await ConfirmedAsync(scope, ct)).CountBy(x => x.ProjectId).ToDictionary();
+        return [.. projects.Select(p =>
+        {
+            var rows = counts[p.Id].ToList();
+            return new ProjectView(p.Id, organisations[p.OrganisationId], p.Number, p.Title, p.Description, p.Url, p.IsPrivate, p.IsClosed, p.UpdatedAt,
+                rows.Sum(r => r.Items), rows.Sum(r => r.Archived), rows.Where(r => r.CurrentStatus is null).Sum(r => r.Items), rows.Sum(r => r.Unreadable),
+                [.. p.Statuses.OrderByDescending(s => s.IsCurrent).ThenBy(s => s.Position)
+                    .Select(s => new StatusCount(s.Name, s.IsCurrent, rows.Where(r => r.CurrentStatus == s.Name).Sum(r => r.Items))).Where(s => s.IsCurrent || s.Items > 0)],
+                repositories.GetValueOrDefault(p.Id), p.MissingSince);
+        })];
+    }
+
+    public async Task<IReadOnlyList<ReportRow>> ReportAsync(AccessScope scope, CancellationToken ct)
+    {
+        var organisations = await Organisations(scope).ToListAsync(ct);
+        var repositories = await db.Repositories.AsNoTracking().VisibleTo(scope).ToListAsync(ct);
+        var projects = await db.Projects.AsNoTracking().VisibleTo(scope).ToListAsync(ct);
+        var visible = db.Repositories.VisibleTo(scope);
+        var work = await (from w in db.WorkItems
+                          join r in visible on w.RepositoryId equals (long?)r.Id
+                          group w by r.OrganisationId into g
+                          select new
+                          {
+                              g.Key,
+                              Issues = g.Count(w => w.Kind == WorkItemKind.Issue && w.MissingSince == null),
+                              PullRequests = g.Count(w => w.Kind == WorkItemKind.PullRequest && w.MissingSince == null),
+                              Unreliable = g.Count(w => w.CreatedAtUnreliable && w.MissingSince == null),
+                              Missing = g.Count(w => w.MissingSince != null),
+                          }).ToDictionaryAsync(x => x.Key, ct);
+        var board = await (from i in BoardItems(scope)
+                           join p in db.Projects on i.ProjectId equals p.Id
+                           where p.MissingSince == null
+                           group i by p.OrganisationId into g
+                           select new { g.Key, Items = g.Count(), Archived = g.Count(i => i.IsArchived), Unreadable = g.Count(i => i.WorkItemId == null) }).ToDictionaryAsync(x => x.Key, ct);
+        var workflows = await (from w in db.Workflows where w.MissingSince == null join r in visible on w.RepositoryId equals r.Id group w by r.OrganisationId into g select new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        var releases = await (from x in db.Releases where x.MissingSince == null join r in visible on x.RepositoryId equals r.Id group x by r.OrganisationId into g select new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return [.. organisations.Select(o =>
+        {
+            var ours = repositories.Where(x => x.OrganisationId == o.Id).ToLookup(x => x.MissingSince is null);
+            var boards = projects.Where(x => x.OrganisationId == o.Id).ToLookup(x => x.MissingSince is null);
+            var (r, p, w, b) = (ours[true].ToList(), boards[true].ToList(), work.GetValueOrDefault(o.Id), board.GetValueOrDefault(o.Id));
+            return new ReportRow(o.Login, o.IsConnected, scope.WithPrivate.Contains(o.Id), o.LastSuccessfulSync, r.Count, r.Count(x => x.IsPrivate), r.Count(x => x.IsArchived), r.Count(x => x.IsFork), r.Count(x => x.IsEmpty),
+                p.Count, p.Count(x => x.IsClosed), b?.Items ?? 0, b?.Archived ?? 0, b?.Unreadable ?? 0, w?.Issues ?? 0, w?.PullRequests ?? 0,
+                workflows.GetValueOrDefault(o.Id), releases.GetValueOrDefault(o.Id), w?.Unreliable ?? 0, ours[false].Count() + boards[false].Count() + (w?.Missing ?? 0));
+        })];
+    }
+
+    private IQueryable<Organisation> Organisations(AccessScope scope)
+    {
+        var ids = scope.Organisations.ToArray();
+        return db.Organisations.AsNoTracking().Where(o => ids.Contains(o.Id)).OrderBy(o => o.Login);
+    }
+
+    /// <summary>Items on visible boards. A public board can hold work from a private repository; that needs access to the repository too.</summary>
+    private IQueryable<ProjectItem> BoardItems(AccessScope scope)
+    {
+        var projects = db.Projects.VisibleTo(scope).Select(p => p.Id);
+        var repositories = db.Repositories.VisibleTo(scope).Select(r => r.Id);
+        return db.ProjectItems.AsNoTracking().Where(i => i.MissingSince == null && projects.Contains(i.ProjectId)
+            && (i.WorkItemId == null || db.WorkItems.Any(w => w.Id == i.WorkItemId && (w.RepositoryId == null ? !w.IsPrivate : repositories.Contains(w.RepositoryId.Value)))));
+    }
+
+    private async Task<IEnumerable<ProjectRepository>> ConfirmedAsync(AccessScope scope, CancellationToken ct)
+    {
+        var projects = db.Projects.VisibleTo(scope).Select(p => p.Id);
+        var repositories = db.Repositories.VisibleTo(scope).Select(r => r.Id);
+        return (await db.ProjectRepositories.AsNoTracking().Where(x => projects.Contains(x.ProjectId) && repositories.Contains(x.RepositoryId)).ToListAsync(ct))
+            .Where(x => ProjectRepository.StateOf(x.IsLinked, x.ItemCount, x.InferredReferences, x.Decision) == RelationshipState.Confirmed);
+    }
+}

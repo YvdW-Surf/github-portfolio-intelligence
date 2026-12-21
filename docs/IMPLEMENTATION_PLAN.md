@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status on 2026-12-18: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is built, except item 3.1, which needs a registered GitHub App.
+Status on 2026-12-18: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is built and waits for approval.
 
 Evidence is in the [discovery report](PHASE1_DISCOVERY_REPORT.md). The design is in [architecture](ARCHITECTURE.md), [database](DATABASE.md), [metrics](METRICS.md) and [user interface](USER_INTERFACE.md).
 
@@ -12,15 +12,15 @@ Evidence is in the [discovery report](PHASE1_DISCOVERY_REPORT.md). The design is
 | 2 | Is "Delivered" done? | Ask the teams; suggest DONE until then, because 93% are closed | Phase 6 |
 | 3 | Who sees private data? | Administrators grant it per user and organisation | Phase 3 |
 | 4 | Do pull requests count as work items? | No, only issues; can be changed per project | Phase 6 |
-| 5 | Are forks and `testing-hyarchie` part of the figures? | Show them, but leave them out of totals by default | Phase 4 |
+| 5 | Are forks and `testing-hyarchie` part of the figures? | Built: forks are left out of totals. An administrator can do the same for an organisation | Phase 4 |
 | 6 | Where will the application run? | Undecided; determines the login address and HTTPS | Phase 3 sign-in |
 | 7 | Add the `Tiqr` organisation? | Later, if its work belongs to the portfolio | Phase 4 |
 
 Actions outside development:
 
-- [ ] Register the GitHub App and install it on `testing-hyarchie`
+- [ ] Create the [personal access token](GITHUB_TOKEN_SETUP.md)
 - [ ] Register the OAuth app
-- [ ] Ask the owners of OpenConext, SURFnet and SURFscz to approve the GitHub App
+- [ ] Before others depend on the application: choose a GitHub App or a separate read-only account
 
 ## Backlog
 
@@ -28,7 +28,7 @@ Every item includes its tests and documentation. A phase ends with a report and,
 
 ### Phase 3: foundation
 
-State: 3.2 to 3.7 are done. 3.1 is prepared as `tools/github-app-check.mjs` and waits for the [GitHub App](GITHUB_APP_SETUP.md). The automated checks in 3.2 pass locally, but have not run on GitHub yet.
+State: 3.2 to 3.7 are done, and the automated checks pass on GitHub. 3.1 is only needed for a [GitHub App](GITHUB_APP_SETUP.md), which is a later option.
 
 | ID | Item | Done when |
 |---|---|---|
@@ -42,9 +42,11 @@ State: 3.2 to 3.7 are done. 3.1 is prepared as `tools/github-app-check.mjs` and 
 
 ### Phase 4: GitHub discovery
 
+State: built and compared with the Phase 1 inventory. Repositories, projects, board items, issues and releases match exactly. The state of all 395 active workflows matches too. Fewer repositories are failing than in the Phase 1 report (13 instead of 28), because GitHub-managed workflows such as Dependabot Updates no longer count, as designed in [METRICS.md](METRICS.md).
+
 | ID | Item | Done when |
 |---|---|---|
-| 4.1 | GitHub client with App tokens, limits and retries | Tested against recorded responses |
+| 4.1 | GitHub client with token, limits and retries | Tested against recorded responses |
 | 4.2 | Organisations, repositories, projects, fields and items | Counts match the Phase 1 inventory |
 | 4.3 | Issues, pull requests, workflows, runs and releases | Same |
 | 4.4 | Relationships with manual decisions | Decisions survive a sync |
@@ -69,7 +71,7 @@ State: 3.2 to 3.7 are done. 3.1 is prepared as `tools/github-app-check.mjs` and 
 | 7. Repository health | Repository roles, staleness, releases, CI, explained score | Every score shows its calculation | Phase 4 |
 | 8. Dashboards | All pages, filters, saved views, movable widgets | Every figure opens its items; portfolio page under one second | Phases 6 and 7 |
 | 9. Finalisation | CSV export, security review, remaining guides, backup and restore | Restore tested; exports follow filters and access | Phase 8 |
-| 10. Acceptance | Full test on real data | Acceptance report approved | App on all organisations |
+| 10. Acceptance | Full test on real data | Acceptance report approved | Token with access to all organisations |
 
 ## Order and dependencies
 
@@ -77,8 +79,7 @@ State: 3.2 to 3.7 are done. 3.1 is prepared as `tools/github-app-check.mjs` and 
 flowchart LR
   P3[3 Foundation] --> P4[4 Discovery] --> P5[5 History and sync] --> P6[6 Metrics] --> P8[8 Dashboards] --> P9[9 Finalisation] --> P10[10 Acceptance]
   P4 --> P7[7 Health] --> P8
-  App([GitHub App on test organisation]) --> P3
-  Owners([Approval by organisation owners]) --> P10
+  Token([Personal access token]) --> P4
 ```
 
 Risks are listed in [ARCHITECTURE.md](ARCHITECTURE.md#9-technical-risks).

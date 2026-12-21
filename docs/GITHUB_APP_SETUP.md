@@ -1,6 +1,6 @@
 # GitHub App setup
 
-The GitHub App gives the application read-only access to organisation data. The application starts using it in phase 4. Register it now, so that access can be checked early and the organisation owners have time to approve it.
+**Not used at the moment.** The application reads GitHub with a [personal access token](GITHUB_TOKEN_SETUP.md). A GitHub App is the better choice once others depend on the application: it is read-only, does not depend on one person and sees everything the owners allow. This guide prepares for that step; the application itself does not support an App yet.
 
 ## 1. Register the App
 

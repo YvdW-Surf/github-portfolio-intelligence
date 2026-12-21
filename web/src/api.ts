@@ -8,6 +8,9 @@ export type User = Schemas['UserView'];
 export type Role = Schemas['Role'];
 export type Organisation = Schemas['OrganisationView'];
 export type Setting = Schemas['SettingView'];
+export type Repository = Schemas['RepositoryView'];
+export type Relationship = Schemas['RelationshipView'];
+export type CiState = Schemas['CiState'];
 
 export const client = createClient<paths>({ baseUrl: window.location.origin, fetch: (request) => fetch(request) });
 
@@ -39,11 +42,21 @@ export function useSession() {
   });
 }
 
+/** Everything from GitHub is cached under 'data', so one refresh covers all pages. */
+export const useProjects = () => useQuery({ queryKey: ['data', 'projects'], queryFn: () => unwrap(client.GET('/api/projects')) });
+export const useRepositories = () => useQuery({ queryKey: ['data', 'repositories'], queryFn: () => unwrap(client.GET('/api/repositories')) });
+export const useRelationships = () => useQuery({ queryKey: ['data', 'relationships'], queryFn: () => unwrap(client.GET('/api/relationships')) });
+export const useDiscoveryReport = () => useQuery({ queryKey: ['data', 'report'], queryFn: () => unwrap(client.GET('/api/report')) });
+
 /** Saves a change and then refreshes everything it can influence. */
 export function useChange<V, T>(change: (variables: V) => Promise<T>, ...refresh: string[]) {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: change,
-    onSuccess: () => Promise.all([...refresh, 'audit'].map((key) => queries.invalidateQueries({ queryKey: [key] }))),
+    onSuccess: () => Promise.all([...refresh, 'audit'].map(async (key) => {
+      // A first load that is still under way can hold the old situation, and refreshing alone would wait for that one.
+      await queries.cancelQueries({ queryKey: [key] });
+      await queries.invalidateQueries({ queryKey: [key] });
+    })),
   });
 }

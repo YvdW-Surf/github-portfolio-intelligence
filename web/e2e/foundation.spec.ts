@@ -1,12 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 
 test.describe.configure({ mode: 'serial' });
-
-const compose = ['compose', '-f', '../compose.yaml', '-f', '../compose.e2e.yaml'];
-const environment = { ...process.env, DATABASE_PASSWORD: 'e2e' };
-/** Organisations come from GitHub discovery later; until then the test adds them directly. */
-const sql = (text: string) => execFileSync('docker', [...compose, 'exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'portfolio', '-d', 'portfolio', '-c', text], { env: environment });
 
 async function signIn(page: Page, login: string) {
   await page.goto('/');
@@ -34,11 +28,14 @@ test('a stranger is refused', async ({ page }) => {
 });
 
 test('the first administrator adds a viewer and gives access', async ({ browser }) => {
-  sql("insert into organisation (github_id, login) select 'O_1', 'demo-organisation' where not exists (select 1 from organisation)");
   const errors: string[] = [];
   const admin = await (await browser.newContext()).newPage();
   admin.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await signIn(admin, 'first-admin');
+  await admin.getByRole('link', { name: 'Organisations', exact: true }).last().click();
+  await expect(admin.getByText('Reading as data-reader')).toBeVisible();
+  await admin.getByRole('button', { name: 'Connect demo-organisation' }).click();
+  await expect(admin.getByRole('switch', { name: 'demo-organisation is connected' })).toBeChecked();
   await admin.getByRole('link', { name: 'Users' }).first().click();
   await admin.getByLabel('GitHub username').fill('viewer-one');
   await admin.getByRole('button', { name: 'Add user' }).click();
@@ -54,6 +51,42 @@ test('the first administrator adds a viewer and gives access', async ({ browser 
   await viewer.reload();
   await expect(viewer.getByText('You have access to demo-organisation')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('a synchronisation fills the pages and a decision on a relationship is kept', async ({ browser }) => {
+  const admin = await as(browser, 'first-admin');
+  await admin.getByRole('link', { name: 'Users' }).first().click();
+  await admin.getByRole('button', { name: 'Edit first-admin' }).click();
+  await admin.getByLabel('Access to demo-organisation').selectOption('private');
+  await admin.getByRole('button', { name: 'Save' }).click();
+  const sync = async () => {
+    await admin.getByRole('button', { name: 'Sync now' }).click();
+    await expect(admin.getByRole('button', { name: 'Sync now' })).toBeDisabled();
+    await expect(admin.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 20_000 });
+    await expect(admin.getByRole('status').first()).toContainText('Updated');
+  };
+  await sync();
+
+  await admin.getByRole('link', { name: 'Portfolio', exact: true }).click();
+  await admin.getByRole('row', { name: /Failing/ }).getByRole('link').click();
+  await expect(admin.getByRole('row', { name: /gateway/ })).toContainText('Failing');
+  await expect(admin.getByRole('row', { name: /handbook/ })).toHaveCount(0);
+
+  await admin.getByRole('link', { name: 'Projects', exact: true }).click();
+  await expect(admin.getByRole('row', { name: /Roadmap/ })).toContainText('To do 1 · Done 0');
+
+  await admin.getByRole('link', { name: 'Relationships' }).click();
+  const suggested = admin.getByRole('row', { name: /handbook/ });
+  await expect(suggested).toContainText('Inferred');
+  await admin.getByRole('button', { name: 'Reject Roadmap and demo-organisation/handbook' }).click();
+  await expect(suggested).toContainText('rejected by hand');
+  await sync();
+  await expect(suggested).toContainText('Rejected');
+
+  const viewer = await as(browser, 'viewer-one');
+  await viewer.getByRole('link', { name: 'Relationships' }).click();
+  await expect(viewer.getByRole('row', { name: /handbook/ })).toBeVisible();
+  await expect(viewer.getByRole('button', { name: /Reject|Undo|Sync now/ })).toHaveCount(0);
 });
 
 test('settings are saved, checked and recorded', async ({ browser }) => {
@@ -87,7 +120,7 @@ test('the menu works on a phone and the theme is remembered', async ({ browser }
   const page = await (await browser.newContext({ viewport: { width: 375, height: 750 } })).newPage();
   await signIn(page, 'first-admin');
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('link', { name: 'Repositories' }).click();
+  await page.getByRole('link', { name: 'Repositories' }).first().click();
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Theme' }).click();

@@ -11,7 +11,7 @@ let requests: Request[];
 
 beforeEach(() => {
   requests = [];
-  routes = { 'GET /api/organisations': { body: [] }, 'GET /api/admin/organisations': { body: [] } };
+  routes = { 'GET /api/organisations': { body: [] }, 'GET /api/admin/organisations': { body: [] }, 'GET /api/sync': { body: { isConfigured: true, latest: null } } };
   vi.stubGlobal('fetch', async (request: Request) => {
     requests.push(request.clone());
     const reply = routes[`${request.method} ${new URL(request.url).pathname}`] ?? { status: 404, body: { title: 'Not found.' } };
@@ -61,6 +61,28 @@ test('adding a user sends the security token and shows the server message on fai
   expect(await post.json()).toEqual({ login: 'nobody', role: 'Viewer' });
 });
 
+test('a user added while the list is still loading appears in it', async () => {
+  session('Administrator');
+  const user = (id: number, login: string) => ({ id, login, role: 'Viewer', isActive: true, lastSignInAt: null, access: [] });
+  let answerFirst = () => {};
+  const first = new Promise<void>((resolve) => { answerFirst = resolve; });
+  let lists = 0;
+  const reply = globalThis.fetch;
+  vi.stubGlobal('fetch', async (request: Request) => {
+    if (request.method !== 'GET' || !request.url.endsWith('/api/admin/users') || lists++ > 0) return reply(request);
+    await first;
+    return new Response(JSON.stringify([user(1, 'sam')]), { headers: { 'content-type': 'application/json' } });
+  });
+  routes['GET /api/admin/users'] = { body: [user(1, 'sam'), user(2, 'robin')] };
+  routes['POST /api/admin/users'] = { body: user(2, 'robin') };
+  open('/admin/users');
+  await userEvent.type(await screen.findByLabelText(/GitHub username/), 'robin');
+  await userEvent.click(screen.getByRole('button', { name: 'Add user' }));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  answerFirst();
+  expect(await screen.findByRole('button', { name: 'Edit robin' })).toBeTruthy();
+});
+
 test('a server error shows its reference and can be retried', async () => {
   session('Administrator');
   routes['GET /api/admin/users'] = { status: 500, body: { title: 'Something went wrong.', reference: 'abc-123' } };
@@ -69,4 +91,33 @@ test('a server error shows its reference and can be retried', async () => {
   routes['GET /api/admin/users'] = { body: [{ id: 2, login: 'robin', role: 'Viewer', isActive: true, lastSignInAt: null, access: [] }] };
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('robin')).toBeTruthy();
+});
+
+const organisation = { id: 1, login: 'acme', lastSuccessfulSync: '2026-12-01T09:00:00Z', isConnected: true, countsInTotals: true };
+const repository = { id: 1, organisation: 'acme', name: 'api', description: null, url: 'https://github.test/api', isPrivate: false, language: 'C#', role: 'Code', isArchived: false, isEmpty: false, lastCommitAt: '2026-12-01T09:00:00Z',
+  lastHumanCommitAt: null, openIssues: 1, openPullRequests: 0, latestRelease: null, latestReleaseAt: null, latestTag: 'v9', ci: 'Failing', projects: 0, missingSince: null };
+
+test('filters come from the address and missing information is named, not left blank', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/repositories'] = { body: [repository, { ...repository, id: 2, name: 'copy', role: 'Fork' }, { ...repository, id: 3, name: 'web', ci: 'Passing' }] };
+  open('/repositories?scope=counted&ci=Failing');
+  const row = await screen.findByRole('row', { name: /api/ });
+  expect(row.textContent).toContain('Only bots recently');
+  expect(row.textContent).toContain('latest tag: v9');
+  expect(screen.getByText('1 of 3 repositories')).toBeTruthy();
+  await userEvent.selectOptions(screen.getByLabelText('Show'), '');
+  await userEvent.selectOptions(screen.getByLabelText('CI state'), '');
+  expect(screen.getByText('3 of 3 repositories')).toBeTruthy();
+});
+
+test('a failed update keeps the old data in view and says so', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/repositories'] = { body: [repository] };
+  routes['GET /api/sync'] = { body: { isConfigured: true, latest: { id: 1, state: 'Failed', createdAt: '2026-12-02T09:00:00Z', finishedAt: '2026-12-02T09:01:00Z', waitingUntil: null, organisations: 0, requests: 3, messages: [], hiddenMessages: 0 } } };
+  open('/repositories');
+  expect(await screen.findByText(/failed. The data below is older/)).toBeTruthy();
+  expect(await screen.findByRole('row', { name: /api/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
 });

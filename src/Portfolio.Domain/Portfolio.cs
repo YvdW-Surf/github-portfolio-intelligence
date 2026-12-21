@@ -1,0 +1,177 @@
+namespace Portfolio.Domain;
+
+/// <summary>Code unless GitHub shows otherwise. Decides later which health rules apply.</summary>
+public enum RepositoryRole { Code, Planning, Fork }
+
+public class Repository : IOrganisationData
+{
+    public long Id { get; set; }
+    public required string GitHubId { get; set; }
+    public long OrganisationId { get; set; }
+    public string Name { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string? Description { get; set; }
+    public string Url { get; set; } = "";
+    public bool IsPrivate { get; set; }
+    public string? PrimaryLanguage { get; set; }
+    public List<string> Topics { get; set; } = [];
+    public string? DefaultBranch { get; set; }
+    public bool IsFork { get; set; }
+    public bool IsEmpty { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>On the default branch only. Empty for repositories without commits.</summary>
+    public DateTimeOffset? LastCommitAt { get; set; }
+    /// <summary>Within the last 30 commits; empty when those were all made by bots.</summary>
+    public DateTimeOffset? LastHumanCommitAt { get; set; }
+    public int OpenIssues { get; set; }
+    public int OpenPullRequests { get; set; }
+    public int TagCount { get; set; }
+    public string? LatestTag { get; set; }
+    public RepositoryRole Role { get; set; }
+    public DateTimeOffset? MissingSince { get; set; }
+
+    public static RepositoryRole SuggestRole(bool isFork, bool isEmpty, string? language, int totalIssues) =>
+        isFork ? RepositoryRole.Fork : totalIssues > 0 && (isEmpty || language is null) ? RepositoryRole.Planning : RepositoryRole.Code;
+}
+
+public class Project : IOrganisationData
+{
+    public long Id { get; set; }
+    public required string GitHubId { get; set; }
+    public long OrganisationId { get; set; }
+    public int Number { get; set; }
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public string Url { get; set; } = "";
+    public bool IsPrivate { get; set; }
+    public bool IsClosed { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? MissingSince { get; set; }
+    public List<ProjectStatus> Statuses { get; } = [];
+}
+
+/// <summary>Names stay after removal from the board, because history refers to them.</summary>
+public class ProjectStatus
+{
+    public long Id { get; set; }
+    public long ProjectId { get; set; }
+    public required string Name { get; set; }
+    public int Position { get; set; }
+    public bool IsCurrent { get; set; }
+    public DateTimeOffset FirstSeen { get; set; }
+    public DateTimeOffset LastSeen { get; set; }
+}
+
+public enum RelationshipDecision { None, Confirmed, Rejected, Added }
+public enum RelationshipState { Confirmed, Inferred, Rejected }
+
+public class ProjectRepository
+{
+    public long Id { get; set; }
+    public long ProjectId { get; set; }
+    public long RepositoryId { get; set; }
+    /// <summary>The repository is linked on the GitHub project.</summary>
+    public bool IsLinked { get; set; }
+    /// <summary>Issues and pull requests of the repository on the board.</summary>
+    public int ItemCount { get; set; }
+    /// <summary>References from the repository to issues on the board. Never confirms a relationship by itself.</summary>
+    public int InferredReferences { get; set; }
+    /// <summary>Only changed by people. Synchronisation never writes it.</summary>
+    public RelationshipDecision Decision { get; set; }
+
+    /// <returns>Null when nothing supports the relationship any more.</returns>
+    public static RelationshipState? StateOf(bool isLinked, int itemCount, int inferredReferences, RelationshipDecision decision) => decision switch
+    {
+        RelationshipDecision.Rejected => RelationshipState.Rejected,
+        RelationshipDecision.Confirmed or RelationshipDecision.Added => RelationshipState.Confirmed,
+        _ when isLinked || itemCount > 0 => RelationshipState.Confirmed,
+        _ when inferredReferences > 0 => RelationshipState.Inferred,
+        _ => null,
+    };
+}
+
+public enum WorkItemKind { Issue, PullRequest, Draft }
+public enum WorkItemState { Open, Closed, Merged }
+
+public class WorkItem
+{
+    public long Id { get; set; }
+    public required string GitHubId { get; set; }
+    public WorkItemKind Kind { get; set; }
+    /// <summary>Empty for drafts and for repositories outside the connected organisations.</summary>
+    public long? RepositoryId { get; set; }
+    public string? RepositoryName { get; set; }
+    public bool IsPrivate { get; set; }
+    public int? Number { get; set; }
+    public string Title { get; set; } = "";
+    public string? Url { get; set; }
+    public WorkItemState State { get; set; }
+    public string? CloseReason { get; set; }
+    public string? IssueType { get; set; }
+    public List<string> Labels { get; set; } = [];
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ClosedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    /// <summary>The issue was imported, so its creation date is the import date.</summary>
+    public bool CreatedAtUnreliable { get; set; }
+    /// <summary>GitHub IDs of other repositories that refer to this issue, one entry per reference.</summary>
+    public List<string> ReferencedFrom { get; set; } = [];
+    public DateTimeOffset? MissingSince { get; set; }
+}
+
+public class ProjectItem
+{
+    public long Id { get; set; }
+    public required string GitHubId { get; set; }
+    public long ProjectId { get; set; }
+    /// <summary>Empty when the token may not read the content.</summary>
+    public long? WorkItemId { get; set; }
+    public string? CurrentStatus { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? MissingSince { get; set; }
+}
+
+public class Workflow
+{
+    public long Id { get; set; }
+    public required long GitHubId { get; set; }
+    public long RepositoryId { get; set; }
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Url { get; set; } = "";
+    public bool IsActive { get; set; }
+    /// <summary>Such as "Dependabot Updates". Shown, but not counted as the repository's own CI.</summary>
+    public bool IsGitHubManaged { get; set; }
+    public CiState State { get; set; }
+    public DateTimeOffset? MissingSince { get; set; }
+}
+
+public class WorkflowRun
+{
+    public long Id { get; set; }
+    public required long GitHubId { get; set; }
+    public long WorkflowId { get; set; }
+    public string Status { get; set; } = "";
+    public string? Conclusion { get; set; }
+    public string? Branch { get; set; }
+    public string Event { get; set; } = "";
+    public string Url { get; set; } = "";
+    public DateTimeOffset StartedAt { get; set; }
+    public int? DurationSeconds { get; set; }
+}
+
+public class Release
+{
+    public long Id { get; set; }
+    public required string GitHubId { get; set; }
+    public long RepositoryId { get; set; }
+    public string? Name { get; set; }
+    public string Tag { get; set; } = "";
+    public string Url { get; set; } = "";
+    public bool IsPrerelease { get; set; }
+    public bool IsDraft { get; set; }
+    public DateTimeOffset? PublishedAt { get; set; }
+    public DateTimeOffset? MissingSince { get; set; }
+}

@@ -52,6 +52,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDiscoveryReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRelationships"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSync"];
+        put?: never;
+        post: operations["startSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/relationships/{projectId}/{repositoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["decideRelationship"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -93,7 +205,7 @@ export interface paths {
         };
         get: operations["listAllOrganisations"];
         put?: never;
-        post?: never;
+        post: operations["connectOrganisation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -164,6 +276,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getGitHubConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/organisations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateOrganisation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -188,12 +332,181 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
         };
+        CiCount: {
+            state: components["schemas"]["CiState"];
+            /** Format: int32 */
+            repositories: number;
+        };
+        /** @enum {unknown} */
+        CiState: "NoWorkflow" | "NoRuns" | "Passing" | "Cancelled" | "Unknown" | "InProgress" | "Failing";
+        ConnectOrganisation: {
+            gitHubId: string;
+        };
+        DecideRelationship: {
+            decision: components["schemas"]["RelationshipDecision"];
+        };
+        GitHubConnectionView: {
+            isConfigured: boolean;
+            problem: null | string;
+            login: null | string;
+            missingScopes: string[];
+            /** Format: date-time */
+            expiresAt: null | string;
+            available: components["schemas"]["GitHubOrganisation"][];
+        };
+        GitHubOrganisation: {
+            gitHubId: string;
+            login: string;
+        };
+        NotCounted: {
+            organisations: string[];
+            /** Format: int32 */
+            forks: number;
+            /** Format: int32 */
+            archived: number;
+            /** Format: int32 */
+            missing: number;
+        };
         OrganisationView: {
             /** Format: int64 */
             id: number;
             login: string;
             /** Format: date-time */
             lastSuccessfulSync: null | string;
+            isConnected: boolean;
+            countsInTotals: boolean;
+        };
+        OverviewView: {
+            /** Format: int32 */
+            organisations: number;
+            /** Format: int32 */
+            projects: number;
+            /** Format: int32 */
+            repositories: number;
+            /** Format: int32 */
+            openIssues: number;
+            /** Format: int32 */
+            openPullRequests: number;
+            ci: components["schemas"]["CiCount"][];
+            notCounted: components["schemas"]["NotCounted"];
+        };
+        ProjectView: {
+            /** Format: int64 */
+            id: number;
+            organisation: string;
+            /** Format: int32 */
+            number: number;
+            title: string;
+            description: null | string;
+            url: string;
+            isPrivate: boolean;
+            isClosed: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            archivedItems: number;
+            /** Format: int32 */
+            withoutStatus: number;
+            /** Format: int32 */
+            unreadable: number;
+            statuses: components["schemas"]["StatusCount"][];
+            /** Format: int32 */
+            repositories: number;
+            /** Format: date-time */
+            missingSince: null | string;
+        };
+        /** @enum {unknown} */
+        RelationshipDecision: "None" | "Confirmed" | "Rejected" | "Added";
+        /** @enum {unknown} */
+        RelationshipState: "Confirmed" | "Inferred" | "Rejected";
+        RelationshipView: {
+            /** Format: int64 */
+            projectId: number;
+            projectTitle: string;
+            /** Format: int64 */
+            repositoryId: number;
+            repositoryName: string;
+            state: components["schemas"]["RelationshipState"];
+            decision: components["schemas"]["RelationshipDecision"];
+            isLinked: boolean;
+            /** Format: int32 */
+            itemCount: number;
+            /** Format: int32 */
+            inferredReferences: number;
+            hasConflict: boolean;
+        };
+        ReportRow: {
+            organisation: string;
+            isConnected: boolean;
+            includesPrivate: boolean;
+            /** Format: date-time */
+            lastSuccessfulSync: null | string;
+            /** Format: int32 */
+            repositories: number;
+            /** Format: int32 */
+            privateRepositories: number;
+            /** Format: int32 */
+            archivedRepositories: number;
+            /** Format: int32 */
+            forks: number;
+            /** Format: int32 */
+            emptyRepositories: number;
+            /** Format: int32 */
+            projects: number;
+            /** Format: int32 */
+            closedProjects: number;
+            /** Format: int32 */
+            boardItems: number;
+            /** Format: int32 */
+            archivedBoardItems: number;
+            /** Format: int32 */
+            unreadableBoardItems: number;
+            /** Format: int32 */
+            issues: number;
+            /** Format: int32 */
+            pullRequests: number;
+            /** Format: int32 */
+            workflows: number;
+            /** Format: int32 */
+            releases: number;
+            /** Format: int32 */
+            unreliableCreationDates: number;
+            /** Format: int32 */
+            missing: number;
+        };
+        /** @enum {unknown} */
+        RepositoryRole: "Code" | "Planning" | "Fork";
+        RepositoryView: {
+            /** Format: int64 */
+            id: number;
+            organisation: string;
+            name: string;
+            description: null | string;
+            url: string;
+            isPrivate: boolean;
+            language: null | string;
+            role: components["schemas"]["RepositoryRole"];
+            isArchived: boolean;
+            isEmpty: boolean;
+            /** Format: date-time */
+            lastCommitAt: null | string;
+            /** Format: date-time */
+            lastHumanCommitAt: null | string;
+            /** Format: int32 */
+            openIssues: number;
+            /** Format: int32 */
+            openPullRequests: number;
+            latestRelease: null | string;
+            /** Format: date-time */
+            latestReleaseAt: null | string;
+            latestTag: null | string;
+            ci: null | components["schemas"]["CiState"];
+            /** Format: int32 */
+            projects: number;
+            /** Format: date-time */
+            missingSince: null | string;
         };
         /** @enum {unknown} */
         Role: "Viewer" | "Editor" | "Administrator";
@@ -221,6 +534,45 @@ export interface components {
             value: string;
             inherited: string;
             isOverridden: boolean;
+        };
+        StatusCount: {
+            name: string;
+            isCurrent: boolean;
+            /** Format: int32 */
+            items: number;
+        };
+        SyncMessageView: {
+            organisation: null | string;
+            subject: string;
+            message: string;
+        };
+        SyncRunView: {
+            /** Format: int64 */
+            id: number;
+            state: components["schemas"]["SyncState"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: date-time */
+            waitingUntil: null | string;
+            /** Format: int32 */
+            organisations: number;
+            /** Format: int32 */
+            requests: number;
+            messages: components["schemas"]["SyncMessageView"][];
+            /** Format: int32 */
+            hiddenMessages: number;
+        };
+        /** @enum {unknown} */
+        SyncState: "Queued" | "Running" | "Succeeded" | "CompletedWithErrors" | "Failed" | "Interrupted";
+        SyncView: {
+            isConfigured: boolean;
+            latest: null | components["schemas"]["SyncRunView"];
+        };
+        UpdateOrganisation: {
+            isConnected: boolean;
+            countsInTotals: boolean;
         };
         UpdateUser: {
             role: components["schemas"]["Role"];
@@ -303,6 +655,169 @@ export interface operations {
             };
         };
     };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewView"];
+                };
+            };
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"][];
+                };
+            };
+        };
+    };
+    listRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryView"][];
+                };
+            };
+        };
+    };
+    getDiscoveryReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRow"][];
+                };
+            };
+        };
+    };
+    listRelationships: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationshipView"][];
+                };
+            };
+        };
+    };
+    getSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncView"];
+                };
+            };
+        };
+    };
+    startSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decideRelationship: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+                repositoryId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideRelationship"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listSettings: {
         parameters: {
             query?: {
@@ -370,6 +885,28 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OrganisationView"][];
                 };
+            };
+        };
+    };
+    connectOrganisation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectOrganisation"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -488,6 +1025,50 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuditView"][];
                 };
+            };
+        };
+    };
+    getGitHubConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubConnectionView"];
+                };
+            };
+        };
+    };
+    updateOrganisation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrganisation"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

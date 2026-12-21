@@ -9,6 +9,7 @@ services:
       App__FirstAdministrator: first-admin
       GitHub__ClientId: e2e-client
       GitHub__ClientSecret: e2e-secret
+      GitHub__Token: e2e-data-token
       GitHub__WebUrl: http://localhost:5091/
       GitHub__TokenUrl: http://github:5091/
       GitHub__ApiUrl: http://github:5091/

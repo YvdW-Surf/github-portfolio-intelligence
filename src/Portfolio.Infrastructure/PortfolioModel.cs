@@ -1,0 +1,91 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Portfolio.Domain;
+
+namespace Portfolio.Infrastructure;
+
+/// <summary>Tables for everything that comes from GitHub, and for synchronisation.</summary>
+internal static class PortfolioModel
+{
+    public static void Configure(ModelBuilder b)
+    {
+        b.Entity<Repository>(e =>
+        {
+            Named(e, "repository", x => x.GitHubId);
+            e.HasIndex(x => x.OrganisationId);
+            e.Property(x => x.Role).HasConversion<string>();
+            e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<Project>(e =>
+        {
+            Named(e, "project", x => x.GitHubId);
+            e.HasIndex(x => new { x.OrganisationId, x.Number });
+            e.HasMany(x => x.Statuses).WithOne().HasForeignKey(x => x.ProjectId);
+            e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<ProjectStatus>(e => { e.ToTable("project_status"); e.HasIndex(x => new { x.ProjectId, x.Name }).IsUnique(); });
+        b.Entity<ProjectRepository>(e =>
+        {
+            e.ToTable("project_repository");
+            e.HasIndex(x => new { x.ProjectId, x.RepositoryId }).IsUnique();
+            e.Property(x => x.Decision).HasConversion<string>();
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
+            e.HasOne<Repository>().WithMany().HasForeignKey(x => x.RepositoryId);
+        });
+        b.Entity<WorkItem>(e =>
+        {
+            Named(e, "work_item", x => x.GitHubId);
+            e.Property(x => x.Kind).HasConversion<string>();
+            e.Property(x => x.State).HasConversion<string>();
+            e.HasIndex(x => new { x.RepositoryId, x.State });
+            e.HasIndex(x => x.ClosedAt);
+            e.HasIndex(x => x.Labels).HasMethod("gin");
+            e.HasOne<Repository>().WithMany().HasForeignKey(x => x.RepositoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<ProjectItem>(e =>
+        {
+            Named(e, "project_item", x => x.GitHubId);
+            e.HasIndex(x => new { x.ProjectId, x.CurrentStatus });
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
+            e.HasOne<WorkItem>().WithMany().HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<Workflow>(e =>
+        {
+            Named(e, "workflow", x => x.GitHubId);
+            e.Property(x => x.State).HasConversion<string>();
+            e.HasOne<Repository>().WithMany().HasForeignKey(x => x.RepositoryId);
+        });
+        b.Entity<WorkflowRun>(e =>
+        {
+            Named(e, "workflow_run", x => x.GitHubId);
+            e.HasIndex(x => new { x.WorkflowId, x.StartedAt });
+            e.HasOne<Workflow>().WithMany().HasForeignKey(x => x.WorkflowId);
+        });
+        b.Entity<Release>(e =>
+        {
+            Named(e, "release", x => x.GitHubId);
+            e.HasOne<Repository>().WithMany().HasForeignKey(x => x.RepositoryId);
+        });
+        b.Entity<SyncRun>(e =>
+        {
+            e.ToTable("sync_run");
+            e.Property(x => x.State).HasConversion<string>();
+            // Filled only while a run is active, so the unique index allows one active run at a time.
+            e.Property<int?>("ActiveSlot").HasComputedColumnSql("CASE WHEN state IN ('Queued', 'Running') THEN 1 END", stored: true);
+            e.HasIndex("ActiveSlot").IsUnique();
+        });
+        b.Entity<SyncMessage>(e =>
+        {
+            e.ToTable("sync_message");
+            e.HasOne<SyncRun>().WithMany().HasForeignKey(x => x.SyncRunId);
+            e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId);
+        });
+    }
+
+    private static void Named<T>(EntityTypeBuilder<T> e, string table, System.Linq.Expressions.Expression<Func<T, object?>> gitHubId) where T : class
+    {
+        e.ToTable(table);
+        e.Property(gitHubId).HasColumnName("github_id");
+        e.HasIndex(gitHubId).IsUnique();
+    }
+}
