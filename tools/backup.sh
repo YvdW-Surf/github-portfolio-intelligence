@@ -7,12 +7,14 @@ umask 077
 hour=${BACKUP_HOUR:-2}
 keep=${BACKUP_KEEP_DAYS:-14}
 
+# Every step is checked by hand: a function called as `backup || ...` runs without set -e.
 backup() {
   file="/backups/portfolio-$(date +%Y-%m-%d).dump"
-  pg_dump -Fc -f "$file.partial"
+  pg_dump -Fc -f "$file.partial" || { rm -f "$file.partial"; return 1; }
   # A dump that pg_restore cannot list is useless: keep the previous ones and try again later.
-  pg_restore --list "$file.partial" >/dev/null
-  mv "$file.partial" "$file"
+  pg_restore --list "$file.partial" >/dev/null || { rm -f "$file.partial"; return 1; }
+  mv "$file.partial" "$file" || return 1
+  # Old backups are removed only once a new one is known to be good.
   find /backups -name 'portfolio-*.dump' -mtime "+$((keep - 1))" -delete
   echo "$(date -Iseconds) backup written: $file ($(du -h "$file" | cut -f1))"
 }
