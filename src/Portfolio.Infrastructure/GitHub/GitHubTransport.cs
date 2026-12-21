@@ -40,7 +40,11 @@ public sealed class GitHubTransport(HttpClient http, IGitHubTokenSource tokens, 
                 ? list.EnumerateArray().Select(e => (Type: Text(e, "type"), Message: Text(e, "message") ?? "Unknown error")).Distinct().ToList() : [];
             var hasData = body.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object;
             // GitHub reports its own timeouts as errors without a type; another attempt usually works.
-            if (errors.Any(e => e.Type is "RATE_LIMITED" or null) && attempt < Attempts) { await Task.Delay(Backoff(attempt), clock, ct); continue; }
+            if (errors.Any(e => e.Type is "RATE_LIMITED" or null) && attempt < Attempts)
+            {
+                await Task.Delay(errors.Any(e => e.Type == "RATE_LIMITED") ? LimitBackoff(attempt) : Backoff(attempt), clock, ct);
+                continue;
+            }
             var messages = errors.Select(e => Shorten(e.Message)).ToList();
             return hasData ? (data, messages) : throw new GitHubException(messages.FirstOrDefault() ?? "GitHub returned no data.");
         }
@@ -68,7 +72,10 @@ public sealed class GitHubTransport(HttpClient http, IGitHubTokenSource tokens, 
                 var limited = response.StatusCode == HttpStatusCode.TooManyRequests
                     || (response.StatusCode == HttpStatusCode.Forbidden && (response.Headers.RetryAfter is not null || message.Contains("rate limit", StringComparison.OrdinalIgnoreCase)));
                 if (!limited && (int)response.StatusCode < 500) throw new GitHubException(problem);
-                wait = response.Headers.RetryAfter?.Delta ?? Backoff(attempt);
+                wait = response.Headers.RetryAfter is { } after ? after.Delta ?? (after.Date - clock.GetUtcNow() ?? TimeSpan.Zero)
+                    // The hourly quota is used up: SlowDown has already paused this quota until it resets.
+                    : limited && Number(response.Headers, "x-ratelimit-remaining") == 0 ? TimeSpan.Zero
+                    : limited ? LimitBackoff(attempt) : Backoff(attempt);
             }
             catch (Exception e) when (e is HttpRequestException or JsonException or IOException || (e is TaskCanceledException && !ct.IsCancellationRequested))
             {
@@ -77,7 +84,7 @@ public sealed class GitHubTransport(HttpClient http, IGitHubTokenSource tokens, 
             finally { slots.Release(); }
             if (attempt == Attempts || wait > LongestWait) throw new GitHubException(problem);
             logger.LogWarning("Attempt {Attempt} for {Subject} failed, next in {Seconds} s: {Problem}", attempt, subject, (int)wait.TotalSeconds, problem);
-            await Task.Delay(wait, clock, ct);
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, clock, ct);
         }
     }
 
@@ -91,6 +98,8 @@ public sealed class GitHubTransport(HttpClient http, IGitHubTokenSource tokens, 
     }
 
     private static TimeSpan Backoff(int attempt) => TimeSpan.FromSeconds(Math.Pow(2, attempt - 1) + Random.Shared.NextDouble());
+    /// <summary>GitHub asks for at least a minute after a secondary rate limit without Retry-After.</summary>
+    private static TimeSpan LimitBackoff(int attempt) => TimeSpan.FromMinutes(1) + Backoff(attempt);
     private static long? Number(HttpResponseHeaders headers, string name) =>
         headers.TryGetValues(name, out var values) && long.TryParse(values.First(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
 

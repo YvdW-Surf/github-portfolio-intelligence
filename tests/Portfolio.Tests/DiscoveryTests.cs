@@ -144,6 +144,37 @@ public sealed class ChangedDataTests(PostgresServer postgres) : DiscoveryTest(po
     }
 
     [Fact]
+    public async Task Runs_that_cannot_be_read_keep_the_last_known_CI_state()
+    {
+        var (api, _) = await ConnectAsync();
+        await SyncAsync();
+        api.Workflows[0] = api.Workflows[0] with { Conclusions = ["failure"] };
+        GitHub.Failing.Add("acme/api runs");
+        await SyncAsync();
+        async Task<CiState?> Ci() => (await Get<List<RepositoryView>>(admin, "/api/repositories")).Single(r => r.Name == "api").Ci;
+        Assert.Equal(CiState.Passing, await Ci());
+        GitHub.Failing.Clear();
+        await SyncAsync();
+        Assert.Equal(CiState.Failing, await Ci());
+    }
+
+    [Fact]
+    public async Task Links_beyond_what_GitHub_returns_are_kept()
+    {
+        var (_, board) = await ConnectAsync();
+        await SyncAsync();
+        board.Linked.Clear();
+        board.LinkedTotal = 150;
+        var run = await SyncAsync();
+        Assert.Contains(run.Messages, m => m.Message.StartsWith("Only 0 of 150 linked repositories"));
+        Assert.DoesNotContain(run.Messages, m => m.Message.Contains("outside the connected organisations"));
+        Assert.True((await RelationAsync("acme/api")).IsLinked);
+        board.LinkedTotal = null;
+        await SyncAsync();
+        Assert.False((await RelationAsync("acme/api")).IsLinked);
+    }
+
+    [Fact]
     public async Task Removed_statuses_keep_their_items_and_stay_recognisable()
     {
         var (_, board) = await ConnectAsync();
