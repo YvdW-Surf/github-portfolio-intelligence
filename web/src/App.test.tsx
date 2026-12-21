@@ -139,3 +139,64 @@ test('an organisation that was never read completely is pointed out once the run
   open('/repositories');
   expect(await screen.findByText(/One organisation has never been read completely/)).toBeTruthy();
 });
+
+const stats = (median: number | null, count: number) => ({ count, median, average: median, p85: null, p95: null });
+const coverage = (used: number, total: number) => ({ used, total, reasons: {}, share: total ? used / total : null });
+const flow = {
+  from: '2026-09-28', to: '2026-12-21', isProjectLevel: false,
+  report: {
+    throughput: [{ week: '2026-12-07', count: 3, inBulk: 0 }, { week: '2026-12-14', count: 12, inBulk: 10 }], completed: 15,
+    cycleTime: stats(9.2, 15), cycleCoverage: coverage(9, 15), cycleQuality: 'Incomplete', leadTime: stats(20, 15), leadCoverage: coverage(15, 15), leadQuality: 'GitHubHistory',
+    inProgress: 4, wipPerWeek: [{ week: '2026-12-07', count: 5, inBulk: 0 }, { week: '2026-12-14', count: 4, inBulk: 0 }], age: stats(null, 4),
+    blocked: 1, blockedDays: 6, workTypes: { Bug: 5, Unclassified: 10 }, flowEfficiency: 0.4, efficiencyCoverage: coverage(6, 15),
+    unmapped: 2, unmappedStatuses: { Parking: 2 }, excluded: 0,
+  },
+};
+
+test('flow figures show coverage and quality, name unmapped statuses and open the items behind them', async () => {
+  session('Editor');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/projects'] = { body: [] };
+  routes['GET /api/flow'] = { body: flow };
+  open('/flow');
+  // The decimal mark follows the computer's language.
+  expect(await screen.findByText(/^9[.,]2 days$/)).toBeTruthy();
+  expect(screen.getByText(/From 60% of items · Incomplete/)).toBeTruthy();
+  expect(screen.getByText(/Parking \(2\)/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Map the statuses' }).getAttribute('href')).toBe('/configuration');
+  expect(screen.getByRole('link', { name: /Median cycle time/ }).getAttribute('href')).toBe('/flow/items?metric=CycleTime');
+  expect(screen.getByText(/Hatched: completed in a bulk change/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Configuration' })).toBeTruthy();
+});
+
+test('viewers see flow figures but no configuration', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/projects'] = { body: [] };
+  routes['GET /api/flow'] = { body: flow };
+  open('/configuration');
+  expect(await screen.findByRole('heading', { name: 'Portfolio' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Configuration' })).toBeNull();
+});
+
+test('a status mapping shows its effect before it is saved', async () => {
+  session('Editor');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/projects'] = { body: [] };
+  routes['GET /api/rules'] = { body: [] };
+  const row = { key: 'delivered', names: ['Delivered'], isOnBoard: true, items: 24, own: null, inherited: null, inheritedFrom: null, suggestion: { category: 'Wip', activity: 'Waiting' } };
+  routes['GET /api/statuses'] = { body: { level: 'Organisation', organisationId: 1, projectId: null, title: 'acme', canEdit: true, needsDecision: 1, statuses: [row] } };
+  routes['POST /api/statuses/preview'] = { body: { before: { completed: 10, medianCycleDays: null, cycleCoverage: null, unmapped: 24 }, after: { completed: 10, medianCycleDays: 12.8, cycleCoverage: 0.8, unmapped: 0 } } };
+  routes['PUT /api/statuses'] = { body: { ...routes['GET /api/statuses'].body as object, needsDecision: 0, statuses: [{ ...row, own: { category: 'Wip', activity: 'Waiting' } }] } };
+  open('/configuration?level=organisation:1');
+  expect(await screen.findByText(/1 status needs a decision/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Show the effect' }));
+  expect(await screen.findByText(/unmapped items 24 → 0/)).toBeTruthy();
+  // After saving, the page reads the statuses again.
+  routes['GET /api/statuses'] = routes['PUT /api/statuses'];
+  await userEvent.click(screen.getByRole('button', { name: 'Save 1 change' }));
+  const put = requests.find((r) => r.method === 'PUT')!;
+  expect(await put.json()).toEqual({ organisationId: 1, projectId: null, changes: [{ statusKey: 'delivered', category: 'Wip', activity: 'Waiting' }] });
+  expect(await screen.findByText('Set on this level')).toBeTruthy();
+});

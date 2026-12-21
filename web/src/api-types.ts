@@ -164,6 +164,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFlow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/flow/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFlowItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listStatuses"];
+        put: operations["saveStatuses"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statuses/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewStatuses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRules"];
+        put?: never;
+        post: operations["addRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -342,8 +438,101 @@ export interface components {
         ConnectOrganisation: {
             gitHubId: string;
         };
+        Coverage: {
+            /** Format: int32 */
+            used: number;
+            /** Format: int32 */
+            total: number;
+            reasons: {
+                [key: string]: number;
+            };
+            /** Format: double */
+            share?: null | number;
+        };
+        /** @enum {unknown} */
+        DataQuality: "GitHubHistory" | "Observed" | "Estimated";
         DecideRelationship: {
             decision: components["schemas"]["RelationshipDecision"];
+        };
+        /** @enum {unknown} */
+        FlowActivity: "Active" | "Waiting" | "Blocked" | null;
+        FlowItemView: {
+            /** Format: int64 */
+            workItemId: number;
+            title: string;
+            url: null | string;
+            repository: null | string;
+            status: null | string;
+            category: null | components["schemas"]["StatusCategory"];
+            workType: string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: double */
+            cycleDays: null | number;
+            /** Format: double */
+            leadDays: null | number;
+            /** Format: double */
+            ageDays: null | number;
+            ageIsMinimum: boolean;
+            isBlocked: boolean;
+            /** Format: double */
+            blockedDays: number;
+            quality: components["schemas"]["DataQuality"];
+            completedInBulk: boolean;
+            unmappedStatuses: string[];
+            leftOut: null | components["schemas"]["LeftOut"];
+        };
+        /** @enum {unknown} */
+        FlowMetric: "Completed" | "CycleTime" | "LeadTime" | "InProgress" | "Blocked" | "Unmapped" | "Excluded" | "FlowEfficiency";
+        FlowReport: {
+            throughput: components["schemas"]["WeekCount"][];
+            /** Format: int32 */
+            completed: number;
+            cycleTime: components["schemas"]["Statistics"];
+            cycleCoverage: components["schemas"]["Coverage"];
+            cycleQuality: components["schemas"]["MetricQuality"];
+            leadTime: components["schemas"]["Statistics"];
+            leadCoverage: components["schemas"]["Coverage"];
+            leadQuality: components["schemas"]["MetricQuality"];
+            /** Format: int32 */
+            inProgress: number;
+            wipPerWeek: components["schemas"]["WeekCount"][];
+            age: components["schemas"]["Statistics"];
+            /** Format: int32 */
+            blocked: number;
+            /** Format: double */
+            blockedDays: number;
+            workTypes: {
+                [key: string]: number;
+            };
+            /** Format: double */
+            flowEfficiency: null | number;
+            efficiencyCoverage: components["schemas"]["Coverage"];
+            /** Format: int32 */
+            unmapped: number;
+            unmappedStatuses: {
+                [key: string]: number;
+            };
+            /** Format: int32 */
+            excluded: number;
+        };
+        FlowSummary: {
+            /** Format: int32 */
+            completed: number;
+            /** Format: double */
+            medianCycleDays: null | number;
+            /** Format: double */
+            cycleCoverage: null | number;
+            /** Format: int32 */
+            unmapped: number;
+        };
+        FlowView: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            isProjectLevel: boolean;
+            report: components["schemas"]["FlowReport"];
         };
         GitHubConnectionView: {
             isConfigured: boolean;
@@ -357,6 +546,28 @@ export interface components {
         GitHubOrganisation: {
             gitHubId: string;
             login: string;
+        };
+        /** @enum {unknown} */
+        LeftOut: "Unmapped" | "Excluded" | "NeverInWip" | "UnknownStart" | "UnknownCompletion" | "UnreliableCreation" | "NoActivity" | "SeveralBoards" | null;
+        Mapping: {
+            category: components["schemas"]["StatusCategory"];
+            activity: null | components["schemas"]["FlowActivity"];
+        };
+        /** @enum {unknown} */
+        MappingLevel: "Portfolio" | "Organisation" | "Project";
+        /** @enum {unknown} */
+        MetricQuality: "GitHubHistory" | "Observed" | "Estimated" | "Incomplete" | "Unavailable";
+        NewRule: {
+            /** Format: int64 */
+            organisationId: null | number;
+            /** Format: int64 */
+            projectId: null | number;
+            purpose: components["schemas"]["RulePurpose"];
+            matchOn: components["schemas"]["RuleMatch"];
+            matchValue: string;
+            result: null | string;
+            /** Format: int32 */
+            priority: number;
         };
         NotCounted: {
             organisations: string[];
@@ -516,6 +727,32 @@ export interface components {
         };
         /** @enum {unknown} */
         Role: "Viewer" | "Editor" | "Administrator";
+        /** @enum {unknown} */
+        RuleMatch: "IssueType" | "Label";
+        /** @enum {unknown} */
+        RulePurpose: "WorkType" | "Blocked";
+        RuleView: {
+            /** Format: int64 */
+            id: number;
+            level: components["schemas"]["MappingLevel"];
+            /** Format: int64 */
+            organisationId: null | number;
+            /** Format: int64 */
+            projectId: null | number;
+            purpose: components["schemas"]["RulePurpose"];
+            matchOn: components["schemas"]["RuleMatch"];
+            matchValue: string;
+            result: null | string;
+            /** Format: int32 */
+            priority: number;
+        };
+        SaveStatuses: {
+            /** Format: int64 */
+            organisationId: null | number;
+            /** Format: int64 */
+            projectId: null | number;
+            changes: components["schemas"]["StatusChange"][];
+        };
         SessionUser: {
             /** Format: int64 */
             id: number;
@@ -541,11 +778,57 @@ export interface components {
             inherited: string;
             isOverridden: boolean;
         };
+        Statistics: {
+            /** Format: int32 */
+            count: number;
+            /** Format: double */
+            median: null | number;
+            /** Format: double */
+            average: null | number;
+            /** Format: double */
+            p85: null | number;
+            /** Format: double */
+            p95: null | number;
+        };
+        /** @enum {unknown} */
+        StatusCategory: "ToDo" | "Wip" | "Done" | "Excluded" | null;
+        StatusChange: {
+            statusKey: string;
+            category: null | components["schemas"]["StatusCategory"];
+            activity: null | components["schemas"]["FlowActivity"];
+        };
         StatusCount: {
             name: string;
             isCurrent: boolean;
             /** Format: int32 */
             items: number;
+        };
+        StatusLevelView: {
+            level: components["schemas"]["MappingLevel"];
+            /** Format: int64 */
+            organisationId: null | number;
+            /** Format: int64 */
+            projectId: null | number;
+            title: string;
+            canEdit: boolean;
+            /** Format: int32 */
+            needsDecision: number;
+            statuses: components["schemas"]["StatusRow"][];
+        };
+        StatusPreview: {
+            before: components["schemas"]["FlowSummary"];
+            after: components["schemas"]["FlowSummary"];
+        };
+        StatusRow: {
+            key: string;
+            names: string[];
+            isOnBoard: boolean;
+            /** Format: int32 */
+            items: number;
+            own: null | components["schemas"]["Mapping"];
+            inherited: null | components["schemas"]["Mapping"];
+            inheritedFrom: null | components["schemas"]["MappingLevel"];
+            suggestion: null | components["schemas"]["Mapping"];
         };
         /** @enum {unknown} */
         SyncKind: "Manual" | "Startup" | "Daily";
@@ -601,6 +884,14 @@ export interface components {
             /** Format: date-time */
             lastSignInAt: null | string;
             access: components["schemas"]["AccessGrant"][];
+        };
+        WeekCount: {
+            /** Format: date */
+            week: string;
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            inBulk: number;
         };
     };
     responses: never;
@@ -831,6 +1122,194 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getFlow: {
+        parameters: {
+            query?: {
+                organisation?: number;
+                project?: number;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowView"];
+                };
+            };
+        };
+    };
+    listFlowItems: {
+        parameters: {
+            query: {
+                metric: components["schemas"]["FlowMetric"];
+                organisation?: number;
+                project?: number;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowItemView"][];
+                };
+            };
+        };
+    };
+    listStatuses: {
+        parameters: {
+            query?: {
+                organisationId?: number;
+                projectId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusLevelView"];
+                };
+            };
+        };
+    };
+    saveStatuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveStatuses"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusLevelView"];
+                };
+            };
+        };
+    };
+    previewStatuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveStatuses"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusPreview"];
+                };
+            };
+        };
+    };
+    listRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleView"][];
+                };
+            };
+        };
+    };
+    addRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRule"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleView"][];
+                };
+            };
+        };
+    };
+    deleteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleView"][];
+                };
             };
         };
     };

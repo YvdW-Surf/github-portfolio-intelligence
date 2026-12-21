@@ -50,6 +50,8 @@ public static class Registration
         services.AddScoped<OrganisationService>();
         services.AddScoped<RelationshipService>();
         services.AddScoped<PortfolioQueries>();
+        services.AddScoped<FlowService>();
+        services.AddScoped<FlowConfigurationService>();
         return services;
     }
 

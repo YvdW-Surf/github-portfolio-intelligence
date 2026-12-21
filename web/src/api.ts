@@ -11,6 +11,13 @@ export type Setting = Schemas['SettingView'];
 export type Repository = Schemas['RepositoryView'];
 export type Relationship = Schemas['RelationshipView'];
 export type CiState = Schemas['CiState'];
+export type StatusCategory = NonNullable<Schemas['StatusCategory']>;
+export type FlowActivity = NonNullable<Schemas['FlowActivity']>;
+export type FlowMetric = Schemas['FlowMetric'];
+export type LeftOut = NonNullable<Schemas['LeftOut']>;
+export type Mapping = Schemas['Mapping'];
+export type MetricQuality = Schemas['MetricQuality'];
+export type WeekCount = Schemas['WeekCount'];
 
 export const client = createClient<paths>({ baseUrl: window.location.origin, fetch: (request) => fetch(request) });
 

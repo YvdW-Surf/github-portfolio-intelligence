@@ -101,6 +101,27 @@ internal static class PortfolioModel
             e.HasKey(x => new { x.ProjectId, x.Day, x.Status });
             e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
         });
+        b.Entity<StatusMapping>(e =>
+        {
+            e.ToTable("status_mapping");
+            e.Property(x => x.Category).HasConversion<string>();
+            e.Property(x => x.Activity).HasConversion<string>();
+            // One mapping per status on each level: the portfolio (both empty), an organisation or a project.
+            e.HasIndex(x => new { x.OrganisationId, x.ProjectId, x.StatusKey }).IsUnique().AreNullsDistinct(false);
+            e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ConfirmedBy);
+            e.ToTable(t => t.HasCheckConstraint("ck_status_mapping_level", "organisation_id IS NULL OR project_id IS NULL"));
+        });
+        b.Entity<ClassificationRule>(e =>
+        {
+            e.ToTable("classification_rule");
+            e.Property(x => x.Purpose).HasConversion<string>();
+            e.Property(x => x.MatchOn).HasConversion<string>();
+            e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
+            e.ToTable(t => t.HasCheckConstraint("ck_classification_rule_level", "organisation_id IS NULL OR project_id IS NULL"));
+        });
         b.Entity<SyncRun>(e =>
         {
             e.ToTable("sync_run");

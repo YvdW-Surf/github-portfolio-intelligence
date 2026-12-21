@@ -12,23 +12,22 @@ A WIP status also has an activity: **active**, **waiting** or **blocked**. Sugge
 
 ## 2. When is work completed?
 
-**Proposed rule: the earlier of these two moments.**
+**Decided on 2026-12-21: when the item enters a DONE status and stays there.** Closing the issue on GitHub does not complete it. This is the rule of the original requirement.
 
-- The item enters a DONE status and stays there.
-- GitHub closes the issue, provided the item is now in a DONE status.
-
-This differs from the original requirement, which used only the move to DONE. Boards are often tidied up long after the work is finished. Testing on items completed since 18 June 2026, with "Delivered" counted as done, shows the effect:
+Phase 2 proposed the earlier of that move and closing the issue, because boards are often tidied up long after the work is finished. The test below shows what that would have changed. With the decided rule, cycle times are longer where boards are tidied up late, and bulk moves are marked instead of corrected. Testing on items completed since 18 June 2026, with "Delivered" counted as done:
 
 | Same 358 items | Median cycle time | 85th percentile |
 |---|---:|---:|
-| Move to DONE only | 20.0 days | 147 days |
-| **Proposed rule** | **9.2 days** | **133 days** |
+| **Move to DONE only (decided)** | **20.0 days** | **147 days** |
+| Earlier of DONE and closing (proposed) | 9.2 days | 133 days |
 
 Of 574 completed items, 133 (23%) were moved to DONE more than a day after they were closed. The proposed rule also removed the false weekly peaks caused by bulk moves: the highest week went from 74 to 36 items.
 
-If an item is reopened or leaves DONE, it is no longer completed. Only the last completion counts.
+If an item leaves DONE, it is no longer completed. Only the last completion counts.
 
 ### The effect of "Delivered"
+
+**Decided on 2026-12-21: "Delivered" is WIP (waiting).** A project can map it to DONE. The test below used the proposed completion rule, so the absolute figures differ, but the share stays about the same.
 
 | Delivered counts as | Completed items | Median cycle time |
 |---|---:|---:|
@@ -55,8 +54,10 @@ Time is measured in calendar days, including weekends. Dates are stored in UTC a
 - **Median first.** Cycle times are very uneven: in the test the average was 58 days against a median of 9. The median is the main figure, with the average beside it.
 - **Percentiles** (85th and 95th) appear from 20 items. Below 5 items, only the individual items are shown.
 - **Return to TO DO:** the clock keeps running from the first WIP entry.
+- **Unknown start on one board:** when one board first saw the item already in WIP, a known WIP start on another board still counts if it lies before that moment.
 - **Work type** comes from the GitHub issue type, then a project field, then labels.
-- **Blocked** means a blocked status, a configured label, a configured field or a manual mark. GitHub's "blocked by" relation can be added as a rule. Inactivity alone never means blocked.
+- **Blocked** means a blocked status or a configured label. A configured field, a manual mark and GitHub's "blocked by" relation can be added later. Inactivity alone never means blocked.
+- **Flow efficiency of an issue on several boards** is left out and named, because active time on different boards cannot be combined.
 - **Flow efficiency is always marked as estimated.** A card in "In progress" does not prove that someone is working on it.
 
 ## 4. Items on several boards
@@ -68,14 +69,14 @@ Time is measured in calendar days, including weekends. Dates are stored in UTC a
 
 | At portfolio level | Rule |
 |---|---|
-| Completed | Closed on GitHub, or DONE on every open board it is on |
+| Completed | DONE on every open board it is on, at the moment the last of them reached DONE. An archived card, or a card on a closed board, does not count |
 | In progress | Not completed, and WIP on at least one board |
 | Cycle time start | First entry into WIP on any board |
 | Blocked | Blocked on at least one board |
 
 Project figures therefore do not add up to the portfolio figure. The interface explains this.
 
-**Pull requests and drafts** are left out of flow metrics by default, because a pull request is usually part of an issue. This can be changed per project. 585 pull requests are on boards now.
+**Pull requests and drafts** are left out of flow metrics, because a pull request is usually part of an issue (decided on 2026-12-21). 585 pull requests are on boards now.
 
 ## 5. Data quality
 
@@ -87,7 +88,9 @@ Project figures therefore do not add up to the portfolio figure. The interface e
 | Incomplete | Coverage is below 70% |
 | Unavailable | No usable items |
 
-**Coverage** is the share of completed items that could be used. In the test, cycle time covered 358 of 574 items (**62%**), so it would be shown as Incomplete:
+**Coverage** is the share of completed items that could be used. An item that was already DONE when first seen has an unknown completion time; it counts against coverage only in the period in which it was first seen.
+
+**Data quality** of a figure comes from the periods it uses, from the first entry into WIP to completion. An estimate before that, such as the status a card had when first seen, does not lower it. In the test, cycle time covered 358 of 574 items (**62%**), so it would be shown as Incomplete:
 
 | Reason | Items |
 |---|---:|
@@ -125,8 +128,8 @@ The score is 100 × (weights of indicators met) ÷ (weights of indicators that a
 Each case gets a fixed example with a known answer:
 
 1. Mapping on each level, with inheritance and reset
-2. Completed normally; closed before the board moved; DONE while still open
-3. Reopened after completion
+2. Completed normally; closed before the board moved (not completed until DONE); DONE while still open
+3. Left DONE after completion
 4. Never in WIP; WIP after closing; already in WIP when first seen
 5. Removed status names; unmapped statuses
 6. On two boards with different statuses

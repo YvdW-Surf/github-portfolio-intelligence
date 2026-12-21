@@ -2,7 +2,7 @@
 
 Phase 2 design, 2026-12-18. **Approved.** The [implementation plan](IMPLEMENTATION_PLAN.md) shows what has been built.
 
-PostgreSQL with Entity Framework Core migrations. The model has 24 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
+PostgreSQL with Entity Framework Core migrations. The model has 26 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
 
 ## 1. Portfolio, work and history
 
@@ -201,17 +201,20 @@ erDiagram
   }
   status_mapping {
     bigint id PK
-    text scope "global, organisation, project"
+    bigint organisation_id FK "empty for the portfolio"
+    bigint project_id FK "empty unless project level"
     text status_key
-    text category "TODO, WIP, DONE, EXCLUDED"
-    text activity "active, waiting, blocked"
+    text category "ToDo, Wip, Done, Excluded"
+    text activity "Active, Waiting, Blocked"
     bigint confirmed_by FK
+    timestamptz confirmed_at
   }
   classification_rule {
     bigint id PK
-    text scope
-    text purpose "work type or blocked"
-    text match_on "issue type, field, label"
+    bigint organisation_id FK
+    bigint project_id FK
+    text purpose "WorkType or Blocked"
+    text match_on "IssueType or Label"
     text match_value
     text result
     int priority
@@ -295,6 +298,8 @@ erDiagram
 | MetricSnapshots | Left out | Calculated on request; see [ARCHITECTURE.md](ARCHITECTURE.md#2-main-decisions) |
 | `sync_checkpoint` table | Checkpoint columns: `issues_read_at` and `pull_requests_read_at` on `repository`, `items_read_for` on `project`, `history_read_for` on `project_item` | Each repository, board and card continues from its own point. Built in phase 5 |
 | `event_record.data`, `event_type` | Columns for the old and new status | Status changes are the only kind of event so far; plain columns are easier to query |
+| `scope` column on `status_mapping` and `classification_rule` | `organisation_id` and `project_id`, both empty for the whole portfolio | Real foreign keys; a check allows at most one. Built in phase 6 |
+| `classification_rule` matching a project field | Issue type and labels only | The synchronisation reads only the Status field. Can be added when a team needs it |
 | `status_period.is_bulk_change` | Computed with the metrics | Depends on other cards and a setting, so storing it would need a rebuild after every change |
 | GitHubAppInstallations, GitHubConnections | `is_connected` on the organisation; `installation_id` stays empty until a GitHub App is used | One token for all organisations |
 | SavedViews, DashboardLayouts, UserPreferences | `saved_view` with `kind` | All are personal, named content |

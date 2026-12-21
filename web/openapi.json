@@ -261,6 +261,309 @@
         }
       }
     },
+    "/api/flow": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getFlow",
+        "parameters": [
+          {
+            "name": "organisation",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flow/items": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listFlowItems",
+        "parameters": [
+          {
+            "name": "metric",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FlowMetric"
+            }
+          },
+          {
+            "name": "organisation",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FlowItemView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/statuses": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listStatuses",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusLevelView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "saveStatuses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveStatuses"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusLevelView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/statuses/preview": {
+      "post": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "previewStatuses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveStatuses"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rules": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listRules",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "addRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rules/{id}": {
+      "delete": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "deleteRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings": {
       "get": {
         "tags": [
@@ -727,6 +1030,45 @@
           }
         }
       },
+      "Coverage": {
+        "required": [
+          "used",
+          "total",
+          "reasons"
+        ],
+        "type": "object",
+        "properties": {
+          "used": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reasons": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "share": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "DataQuality": {
+        "enum": [
+          "GitHubHistory",
+          "Observed",
+          "Estimated"
+        ]
+      },
       "DecideRelationship": {
         "required": [
           "decision"
@@ -735,6 +1077,314 @@
         "properties": {
           "decision": {
             "$ref": "#/components/schemas/RelationshipDecision"
+          }
+        }
+      },
+      "FlowActivity": {
+        "enum": [
+          "Active",
+          "Waiting",
+          "Blocked",
+          null
+        ]
+      },
+      "FlowItemView": {
+        "required": [
+          "workItemId",
+          "title",
+          "url",
+          "repository",
+          "status",
+          "category",
+          "workType",
+          "completedAt",
+          "cycleDays",
+          "leadDays",
+          "ageDays",
+          "ageIsMinimum",
+          "isBlocked",
+          "blockedDays",
+          "quality",
+          "completedInBulk",
+          "unmappedStatuses",
+          "leftOut"
+        ],
+        "type": "object",
+        "properties": {
+          "workItemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repository": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StatusCategory"
+              }
+            ]
+          },
+          "workType": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "cycleDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "leadDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "ageDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "ageIsMinimum": {
+            "type": "boolean"
+          },
+          "isBlocked": {
+            "type": "boolean"
+          },
+          "blockedDays": {
+            "type": "number",
+            "format": "double"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/DataQuality"
+          },
+          "completedInBulk": {
+            "type": "boolean"
+          },
+          "unmappedStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "leftOut": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LeftOut"
+              }
+            ]
+          }
+        }
+      },
+      "FlowMetric": {
+        "enum": [
+          "Completed",
+          "CycleTime",
+          "LeadTime",
+          "InProgress",
+          "Blocked",
+          "Unmapped",
+          "Excluded",
+          "FlowEfficiency"
+        ]
+      },
+      "FlowReport": {
+        "required": [
+          "throughput",
+          "completed",
+          "cycleTime",
+          "cycleCoverage",
+          "cycleQuality",
+          "leadTime",
+          "leadCoverage",
+          "leadQuality",
+          "inProgress",
+          "wipPerWeek",
+          "age",
+          "blocked",
+          "blockedDays",
+          "workTypes",
+          "flowEfficiency",
+          "efficiencyCoverage",
+          "unmapped",
+          "unmappedStatuses",
+          "excluded"
+        ],
+        "type": "object",
+        "properties": {
+          "throughput": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeekCount"
+            }
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cycleTime": {
+            "$ref": "#/components/schemas/Statistics"
+          },
+          "cycleCoverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "cycleQuality": {
+            "$ref": "#/components/schemas/MetricQuality"
+          },
+          "leadTime": {
+            "$ref": "#/components/schemas/Statistics"
+          },
+          "leadCoverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "leadQuality": {
+            "$ref": "#/components/schemas/MetricQuality"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "wipPerWeek": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeekCount"
+            }
+          },
+          "age": {
+            "$ref": "#/components/schemas/Statistics"
+          },
+          "blocked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blockedDays": {
+            "type": "number",
+            "format": "double"
+          },
+          "workTypes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "flowEfficiency": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "efficiencyCoverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "unmapped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unmappedStatuses": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FlowSummary": {
+        "required": [
+          "completed",
+          "medianCycleDays",
+          "cycleCoverage",
+          "unmapped"
+        ],
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "medianCycleDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "cycleCoverage": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "unmapped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FlowView": {
+        "required": [
+          "from",
+          "to",
+          "isProjectLevel",
+          "report"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "isProjectLevel": {
+            "type": "boolean"
+          },
+          "report": {
+            "$ref": "#/components/schemas/FlowReport"
           }
         }
       },
@@ -797,6 +1447,104 @@
           },
           "login": {
             "type": "string"
+          }
+        }
+      },
+      "LeftOut": {
+        "enum": [
+          "Unmapped",
+          "Excluded",
+          "NeverInWip",
+          "UnknownStart",
+          "UnknownCompletion",
+          "UnreliableCreation",
+          "NoActivity",
+          "SeveralBoards",
+          null
+        ]
+      },
+      "Mapping": {
+        "required": [
+          "category",
+          "activity"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/StatusCategory"
+          },
+          "activity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FlowActivity"
+              }
+            ]
+          }
+        }
+      },
+      "MappingLevel": {
+        "enum": [
+          "Portfolio",
+          "Organisation",
+          "Project"
+        ]
+      },
+      "MetricQuality": {
+        "enum": [
+          "GitHubHistory",
+          "Observed",
+          "Estimated",
+          "Incomplete",
+          "Unavailable"
+        ]
+      },
+      "NewRule": {
+        "required": [
+          "organisationId",
+          "projectId",
+          "purpose",
+          "matchOn",
+          "matchValue",
+          "result",
+          "priority"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/RulePurpose"
+          },
+          "matchOn": {
+            "$ref": "#/components/schemas/RuleMatch"
+          },
+          "matchValue": {
+            "type": "string"
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -1324,6 +2072,104 @@
           "Administrator"
         ]
       },
+      "RuleMatch": {
+        "enum": [
+          "IssueType",
+          "Label"
+        ]
+      },
+      "RulePurpose": {
+        "enum": [
+          "WorkType",
+          "Blocked"
+        ]
+      },
+      "RuleView": {
+        "required": [
+          "id",
+          "level",
+          "organisationId",
+          "projectId",
+          "purpose",
+          "matchOn",
+          "matchValue",
+          "result",
+          "priority"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "$ref": "#/components/schemas/MappingLevel"
+          },
+          "organisationId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/RulePurpose"
+          },
+          "matchOn": {
+            "$ref": "#/components/schemas/RuleMatch"
+          },
+          "matchValue": {
+            "type": "string"
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SaveStatuses": {
+        "required": [
+          "organisationId",
+          "projectId",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusChange"
+            }
+          }
+        }
+      },
       "SessionUser": {
         "required": [
           "id",
@@ -1429,6 +2275,92 @@
           }
         }
       },
+      "Statistics": {
+        "required": [
+          "count",
+          "median",
+          "average",
+          "p85",
+          "p95"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "median": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "average": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p85": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p95": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "StatusCategory": {
+        "enum": [
+          "ToDo",
+          "Wip",
+          "Done",
+          "Excluded",
+          null
+        ]
+      },
+      "StatusChange": {
+        "required": [
+          "statusKey",
+          "category",
+          "activity"
+        ],
+        "type": "object",
+        "properties": {
+          "statusKey": {
+            "type": "string"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StatusCategory"
+              }
+            ]
+          },
+          "activity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FlowActivity"
+              }
+            ]
+          }
+        }
+      },
       "StatusCount": {
         "required": [
           "name",
@@ -1446,6 +2378,139 @@
           "items": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "StatusLevelView": {
+        "required": [
+          "level",
+          "organisationId",
+          "projectId",
+          "title",
+          "canEdit",
+          "needsDecision",
+          "statuses"
+        ],
+        "type": "object",
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/MappingLevel"
+          },
+          "organisationId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "needsDecision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusRow"
+            }
+          }
+        }
+      },
+      "StatusPreview": {
+        "required": [
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/FlowSummary"
+          },
+          "after": {
+            "$ref": "#/components/schemas/FlowSummary"
+          }
+        }
+      },
+      "StatusRow": {
+        "required": [
+          "key",
+          "names",
+          "isOnBoard",
+          "items",
+          "own",
+          "inherited",
+          "inheritedFrom",
+          "suggestion"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isOnBoard": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "own": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Mapping"
+              }
+            ]
+          },
+          "inherited": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Mapping"
+              }
+            ]
+          },
+          "inheritedFrom": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MappingLevel"
+              }
+            ]
+          },
+          "suggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Mapping"
+              }
+            ]
           }
         }
       },
@@ -1656,6 +2721,28 @@
             "items": {
               "$ref": "#/components/schemas/AccessGrant"
             }
+          }
+        }
+      },
+      "WeekCount": {
+        "required": [
+          "week",
+          "count",
+          "inBulk"
+        ],
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inBulk": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       }

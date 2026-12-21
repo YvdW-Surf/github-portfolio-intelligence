@@ -83,6 +83,19 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
   await sync();
   await expect(suggested).toContainText('Rejected');
 
+  await admin.getByRole('link', { name: 'Flow analytics' }).click();
+  await expect(admin.getByText(/left out: a status has no meaning yet/)).toBeVisible();
+  await admin.getByRole('link', { name: 'Map the statuses' }).click();
+  await admin.getByLabel('Level', { exact: true }).selectOption({ label: 'Organisation: demo-organisation' });
+  await admin.getByRole('button', { name: 'Accept' }).first().click();
+  await admin.getByRole('button', { name: 'Show the effect' }).click();
+  await expect(admin.getByRole('status').filter({ hasText: 'unmapped items 1 → 0' })).toBeVisible();
+  await admin.getByRole('button', { name: /^Save/ }).click();
+  await expect(admin.getByText('Set on this level')).toBeVisible();
+  await admin.getByRole('link', { name: 'Flow analytics' }).click();
+  await expect(admin.getByText('In progress', { exact: true })).toBeVisible();
+  await expect(admin.getByText(/left out: a status has no meaning yet/)).toHaveCount(0);
+
   const viewer = await as(browser, 'viewer-one');
   await viewer.getByRole('link', { name: 'Relationships' }).click();
   await expect(viewer.getByRole('row', { name: /handbook/ })).toBeVisible();

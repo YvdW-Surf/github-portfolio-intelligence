@@ -13,6 +13,7 @@ public class ErrorHandler(IProblemDetailsService problems, ILogger<ErrorHandler>
         {
             RuleException { Kind: RuleError.NotFound } e => (404, e.Message),
             RuleException { Kind: RuleError.Conflict } e => (409, e.Message),
+            RuleException { Kind: RuleError.Forbidden } e => (403, e.Message),
             RuleException { Kind: RuleError.Unavailable } e => (503, e.Message),
             RuleException e => (400, e.Message),
             AntiforgeryValidationException => (400, "Your session changed. Reload the page and try again."),

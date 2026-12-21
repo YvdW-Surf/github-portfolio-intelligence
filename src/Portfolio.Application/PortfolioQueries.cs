@@ -117,14 +117,7 @@ public class PortfolioQueries(IPortfolioDb db)
         return db.Organisations.AsNoTracking().Where(o => ids.Contains(o.Id)).OrderBy(o => o.Login);
     }
 
-    /// <summary>Items on visible boards. A public board can hold work from a private repository; that needs access to the repository too.</summary>
-    private IQueryable<ProjectItem> BoardItems(AccessScope scope)
-    {
-        var projects = db.Projects.VisibleTo(scope).Select(p => p.Id);
-        var repositories = db.Repositories.VisibleTo(scope).Select(r => r.Id);
-        return db.ProjectItems.AsNoTracking().Where(i => i.MissingSince == null && projects.Contains(i.ProjectId)
-            && (i.WorkItemId == null || db.WorkItems.Any(w => w.Id == i.WorkItemId && (w.RepositoryId == null ? !w.IsPrivate : repositories.Contains(w.RepositoryId.Value)))));
-    }
+    private IQueryable<ProjectItem> BoardItems(AccessScope scope) => db.BoardItems(scope).AsNoTracking();
 
     private async Task<IEnumerable<ProjectRepository>> ConfirmedAsync(AccessScope scope, CancellationToken ct)
     {

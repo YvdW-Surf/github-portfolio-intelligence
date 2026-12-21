@@ -68,6 +68,28 @@ public static class Endpoints
             return TypedResults.NoContent();
         }).RequireAuthorization(Authentication.EditorPolicy).WithName("startSync");
 
+        // Flow figures and the items behind them. Status mapping and rules: Editors, the whole portfolio level only Administrators.
+        api.MapGet("/flow", async (long? organisation, long? project, DateOnly? from, DateOnly? to, HttpContext http, UserService users, FlowService flow, CancellationToken ct) =>
+            await flow.ReportAsync(await users.ScopeAsync(http.User.UserId(), ct), new FlowFilter(organisation, project, from, to), ct)).WithName("getFlow");
+        api.MapGet("/flow/items", async (FlowMetric metric, long? organisation, long? project, DateOnly? from, DateOnly? to, HttpContext http, UserService users, FlowService flow, CancellationToken ct) =>
+            await flow.ItemsAsync(await users.ScopeAsync(http.User.UserId(), ct), new FlowFilter(organisation, project, from, to), metric, ct)).WithName("listFlowItems");
+        api.MapGet("/statuses", async (long? organisationId, long? projectId, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>
+            await config.StatusesAsync(await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), organisationId, projectId, ct)).WithName("listStatuses");
+        api.MapPut("/statuses", async (SaveStatuses body, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>
+            await config.SaveStatusesAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), body, ct))
+            .RequireAuthorization(Authentication.EditorPolicy).WithName("saveStatuses");
+        api.MapPost("/statuses/preview", async (SaveStatuses body, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>
+            await config.PreviewAsync(await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), body, ct))
+            .RequireAuthorization(Authentication.EditorPolicy).WithName("previewStatuses");
+        api.MapGet("/rules", async (HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>
+            await config.RulesAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listRules");
+        api.MapPost("/rules", async (NewRule body, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>
+            await config.AddRuleAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), body, ct))
+            .RequireAuthorization(Authentication.EditorPolicy).WithName("addRule");
+        api.MapDelete("/rules/{id:long}", async (long id, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>
+            await config.DeleteRuleAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), id, ct))
+            .RequireAuthorization(Authentication.EditorPolicy).WithName("deleteRule");
+
         api.MapGet("/settings", (long? organisationId, SettingService settings, CancellationToken ct) => settings.ListAsync(organisationId, ct))
             .RequireAuthorization(Authentication.AdministratorPolicy).WithName("listSettings");
         api.MapPut("/settings/{key}", (string key, long? organisationId, SetSetting body, HttpContext http, SettingService settings, CancellationToken ct) =>

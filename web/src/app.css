@@ -2,10 +2,14 @@
 :root {
   --flow-todo: #5c6670; --flow-wip: #1c5d99; --flow-done: #2b7a3f;
   --state-warning: #8a5a00; --state-critical: #b3261e; --state-healthy: #2b7a3f;
+  /* Chart fills: checked for contrast with the surface and with each other, also for colour blindness. */
+  --chart-wip: #1c5d99; --chart-done: #2b7a3f;
 }
 [data-mantine-color-scheme='dark'] {
   --flow-todo: #a9b2bb; --flow-wip: #7ab8f0; --flow-done: #7bc98f;
   --state-warning: #f0b849; --state-critical: #ff8a80; --state-healthy: #7bc98f;
+  /* Darker than the text colours above, which are too light to fill a bar on a dark surface. */
+  --chart-wip: #4a90d9; --chart-done: #4caf6a;
 }
 .empty { border: 1px dashed var(--mantine-color-default-border); border-radius: var(--mantine-radius-md); }
 .value { font-family: var(--mantine-font-family-monospace); font-size: var(--mantine-font-size-xs); overflow-wrap: anywhere; }
