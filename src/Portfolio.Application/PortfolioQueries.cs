@@ -7,6 +7,12 @@ namespace Portfolio.Application;
 public sealed record RepositoryView(long Id, string Organisation, string Name, string? Description, string Url, bool IsPrivate, string? Language, RepositoryRole Role, bool IsArchived, bool IsEmpty,
     DateTimeOffset? LastCommitAt, DateTimeOffset? LastHumanCommitAt, int OpenIssues, int OpenPullRequests, string? LatestRelease, DateTimeOffset? LatestReleaseAt, string? LatestTag, CiState? Ci, int Projects, DateTimeOffset? MissingSince);
 public sealed record StatusCount(string Name, bool IsCurrent, int Items);
+public sealed record RunView(string Status, string? Conclusion, string Event, string Url, DateTimeOffset StartedAt, int? DurationSeconds);
+/// <param name="IsGitHubManaged">Such as Dependabot Updates: shown, but not counted as the repository's own CI.</param>
+/// <param name="Runs">The latest runs on the default branch, newest first.</param>
+public sealed record WorkflowView(string Name, string Url, bool IsActive, bool IsGitHubManaged, CiState State, IReadOnlyList<RunView> Runs);
+public sealed record ReleaseView(string? Name, string Tag, string Url, bool IsPrerelease, DateTimeOffset PublishedAt);
+public sealed record RepositoryDetailView(long Id, IReadOnlyList<WorkflowView> Workflows, IReadOnlyList<ReleaseView> Releases);
 public sealed record ProjectView(long Id, string Organisation, int Number, string Title, string? Description, string Url, bool IsPrivate, bool IsClosed, DateTimeOffset UpdatedAt,
     int Items, int ArchivedItems, int WithoutStatus, int Unreadable, IReadOnlyList<StatusCount> Statuses, int Repositories, DateTimeOffset? MissingSince);
 public sealed record CiCount(CiState State, int Repositories);
@@ -49,6 +55,21 @@ public class PortfolioQueries(IPortfolioDb db)
         return [.. repositories.Select(r => new RepositoryView(r.Id, organisations[r.OrganisationId], r.Name, r.Description, r.Url, r.IsPrivate, r.PrimaryLanguage, r.Role, r.IsArchived, r.IsEmpty,
             r.LastCommitAt, r.LastHumanCommitAt, r.OpenIssues, r.OpenPullRequests, releases.GetValueOrDefault(r.Id)?.Tag, releases.GetValueOrDefault(r.Id)?.PublishedAt, r.LatestTag,
             r.IsArchived ? null : Domain.Ci.OfRepository(ci[r.Id]), projects.GetValueOrDefault(r.Id), r.MissingSince))];
+    }
+
+    /// <summary>Workflows with their latest runs, and the latest releases, of one repository the user may see.</summary>
+    public async Task<RepositoryDetailView> RepositoryAsync(AccessScope scope, long id, CancellationToken ct)
+    {
+        if (!await db.Repositories.VisibleTo(scope).AnyAsync(r => r.Id == id, ct)) throw new RuleException("Repository not found.", RuleError.NotFound);
+        var workflows = await db.Workflows.AsNoTracking().Where(w => w.RepositoryId == id && w.MissingSince == null).OrderBy(w => w.IsGitHubManaged).ThenBy(w => w.Name).ToListAsync(ct);
+        var ids = workflows.Select(w => w.Id).ToArray();
+        var runs = (await db.WorkflowRuns.AsNoTracking().Where(r => ids.Contains(r.WorkflowId)).OrderByDescending(r => r.StartedAt).ToListAsync(ct)).ToLookup(r => r.WorkflowId);
+        var releases = await db.Releases.AsNoTracking().Where(r => r.RepositoryId == id && r.PublishedAt != null && !r.IsDraft && r.MissingSince == null)
+            .OrderByDescending(r => r.PublishedAt).Take(10).ToListAsync(ct);
+        return new(id,
+            [.. workflows.Select(w => new WorkflowView(w.Name, w.Url, w.IsActive, w.IsGitHubManaged, w.State,
+                [.. runs[w.Id].Take(5).Select(r => new RunView(r.Status, r.Conclusion, r.Event, r.Url, r.StartedAt, r.DurationSeconds))]))],
+            [.. releases.Select(r => new ReleaseView(r.Name, r.Tag, r.Url, r.IsPrerelease, r.PublishedAt!.Value))]);
     }
 
     public async Task<IReadOnlyList<ProjectView>> ProjectsAsync(AccessScope scope, CancellationToken ct)

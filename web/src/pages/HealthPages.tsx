@@ -66,7 +66,7 @@ export function HealthCell({ repository, health, canEdit }: { repository: Reposi
   );
 }
 
-function Calculation({ repository, health, canEdit }: { repository: Repository; health: RepositoryHealth; canEdit: boolean }) {
+export function Calculation({ repository, health, canEdit }: { repository: Repository; health: RepositoryHealth; canEdit: boolean }) {
   const role = useChange((value: RepositoryRole | null) => unwrap(client.PUT('/api/repositories/{id}/role', { params: { path: { id: repository.id } }, body: { role: value } })), 'data');
   return (
     <Stack>

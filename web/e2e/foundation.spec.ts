@@ -80,6 +80,9 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
 
   await admin.getByRole('link', { name: 'Projects', exact: true }).click();
   await expect(admin.getByRole('row', { name: /Roadmap/ })).toContainText('To do 1 · Done 0');
+  await admin.getByRole('link', { name: 'Roadmap' }).click();
+  await expect(admin.getByRole('heading', { name: 'Roadmap', level: 1 })).toBeVisible();
+  await expect(admin.getByRole('region', { name: 'Cards by status' })).toContainText('To do');
 
   await admin.getByRole('link', { name: 'Relationships' }).click();
   const suggested = admin.getByRole('row', { name: /handbook/ });
@@ -91,6 +94,12 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
 
   await admin.getByRole('link', { name: 'Flow analytics' }).click();
   await expect(admin.getByText(/left out: a status has no meaning yet/)).toBeVisible();
+  // Every figure opens its items, and every item its history.
+  await admin.getByRole('link', { name: 'See the items' }).click();
+  await admin.getByRole('table').getByRole('link').first().click();
+  await expect(admin.getByRole('columnheader', { name: 'Means' }).first()).toBeVisible();
+  await expect(admin.getByText('Not mapped').first()).toBeVisible();
+  await admin.getByRole('link', { name: 'Flow analytics' }).click();
   await admin.getByRole('link', { name: 'Map the statuses' }).click();
   await admin.getByLabel('Level', { exact: true }).selectOption({ label: 'Organisation: demo-organisation' });
   await admin.getByRole('button', { name: 'Accept' }).first().click();

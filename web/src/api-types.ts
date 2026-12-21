@@ -260,6 +260,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repositories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRepository"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work-items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listViews"];
+        put?: never;
+        post: operations["addView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/views/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteView"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLayout"];
+        put: operations["saveLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repository-health": {
         parameters: {
             query?: never;
@@ -476,6 +556,13 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
         };
+        CardHistoryView: {
+            /** Format: int64 */
+            projectId: number;
+            projectTitle: string;
+            isOpen: boolean;
+            periods: components["schemas"]["PeriodView"][];
+        };
         CiCount: {
             state: components["schemas"]["CiState"];
             /** Format: int32 */
@@ -496,6 +583,9 @@ export interface components {
             };
             /** Format: double */
             share?: null | number;
+        };
+        DashboardLayout: {
+            widgets: components["schemas"]["WidgetPlacement"][];
         };
         /** @enum {unknown} */
         DataQuality: "GitHubHistory" | "Observed" | "Estimated";
@@ -531,7 +621,7 @@ export interface components {
             leftOut: null | components["schemas"]["LeftOut"];
         };
         /** @enum {unknown} */
-        FlowMetric: "Completed" | "CycleTime" | "LeadTime" | "InProgress" | "Blocked" | "Unmapped" | "Excluded" | "FlowEfficiency";
+        FlowMetric: "Completed" | "CycleTime" | "LeadTime" | "InProgress" | "Blocked" | "Unmapped" | "Excluded" | "FlowEfficiency" | "Ageing";
         FlowReport: {
             throughput: components["schemas"]["WeekCount"][];
             /** Format: int32 */
@@ -563,6 +653,11 @@ export interface components {
             };
             /** Format: int32 */
             excluded: number;
+            cycleTrend: components["schemas"]["WeekValue"][];
+            /** Format: int32 */
+            ageing: number;
+            /** Format: double */
+            ageingLimit: null | number;
         };
         FlowSummary: {
             /** Format: int32 */
@@ -581,6 +676,11 @@ export interface components {
             to: string;
             isProjectLevel: boolean;
             report: components["schemas"]["FlowReport"];
+            /** Format: date */
+            previousFrom: string;
+            /** Format: date */
+            previousTo: string;
+            previous: components["schemas"]["FlowSummary"];
         };
         GitHubConnectionView: {
             isConfigured: boolean;
@@ -648,6 +748,11 @@ export interface components {
             /** Format: int32 */
             priority: number;
         };
+        NewView: {
+            name: string;
+            page: string;
+            query: string;
+        };
         NotCounted: {
             organisations: string[];
             /** Format: int32 */
@@ -679,6 +784,17 @@ export interface components {
             openPullRequests: number;
             ci: components["schemas"]["CiCount"][];
             notCounted: components["schemas"]["NotCounted"];
+        };
+        PeriodView: {
+            status: null | string;
+            category: null | components["schemas"]["StatusCategory"];
+            activity: null | components["schemas"]["FlowActivity"];
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            endedAt: null | string;
+            startIsKnown: boolean;
+            quality: components["schemas"]["DataQuality"];
         };
         ProjectView: {
             /** Format: int64 */
@@ -727,6 +843,14 @@ export interface components {
             inferredReferences: number;
             hasConflict: boolean;
         };
+        ReleaseView: {
+            name: null | string;
+            tag: string;
+            url: string;
+            isPrerelease: boolean;
+            /** Format: date-time */
+            publishedAt: string;
+        };
         ReportRow: {
             organisation: string;
             isConnected: boolean;
@@ -771,6 +895,12 @@ export interface components {
             unreliableCreationDates: number;
             /** Format: int32 */
             missing: number;
+        };
+        RepositoryDetailView: {
+            /** Format: int64 */
+            id: number;
+            workflows: components["schemas"]["WorkflowView"][];
+            releases: components["schemas"]["ReleaseView"][];
         };
         RepositoryHealthView: {
             /** Format: int64 */
@@ -843,6 +973,16 @@ export interface components {
             result: null | string;
             /** Format: int32 */
             priority: number;
+        };
+        RunView: {
+            status: string;
+            conclusion: null | string;
+            event: string;
+            url: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: int32 */
+            durationSeconds: null | number;
         };
         SaveStatuses: {
             /** Format: int64 */
@@ -995,6 +1135,13 @@ export interface components {
             lastSignInAt: null | string;
             access: components["schemas"]["AccessGrant"][];
         };
+        ViewView: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            page: string;
+            query: string;
+        };
         WeekCount: {
             /** Format: date */
             week: string;
@@ -1003,6 +1150,38 @@ export interface components {
             /** Format: int32 */
             inBulk: number;
         };
+        WeekValue: {
+            /** Format: date */
+            week: string;
+            /** Format: double */
+            median: null | number;
+            /** Format: int32 */
+            count: number;
+        };
+        WidgetPlacement: {
+            key: string;
+            hidden: boolean;
+        };
+        WorkflowView: {
+            name: string;
+            url: string;
+            isActive: boolean;
+            isGitHubManaged: boolean;
+            state: components["schemas"]["CiState"];
+            runs: components["schemas"]["RunView"][];
+        };
+        WorkItemHistoryView: {
+            item: components["schemas"]["FlowItemView"];
+            state: components["schemas"]["WorkItemState"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            closedAt: null | string;
+            labels: string[];
+            cards: components["schemas"]["CardHistoryView"][];
+        };
+        /** @enum {unknown} */
+        WorkItemState: "Open" | "Closed" | "Merged";
     };
     responses: never;
     parameters: never;
@@ -1419,6 +1598,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RuleView"][];
+                };
+            };
+        };
+    };
+    getRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryDetailView"];
+                };
+            };
+        };
+    };
+    getWorkItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemHistoryView"];
+                };
+            };
+        };
+    };
+    listViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewView"][];
+                };
+            };
+        };
+    };
+    addView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewView"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewView"][];
+                };
+            };
+        };
+    };
+    deleteView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewView"][];
+                };
+            };
+        };
+    };
+    getLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardLayout"];
+                };
+            };
+        };
+    };
+    saveLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardLayout"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardLayout"];
                 };
             };
         };

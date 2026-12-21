@@ -85,7 +85,7 @@ public sealed class GitHubReader(GitHubTransport transport) : IGitHubReader
               id isArchived createdAt updatedAt fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}
               content{__typename ... on DraftIssue{id title createdAt updatedAt} ... on Issue{ ITEM_FIELDS stateReason issueType{name}} ... on PullRequest{ ITEM_FIELDS }}}}}}}
             """, new { id = projectId }, d => Prop(d, "node", "items"), i => new ProjectItemData(
-                Str(i, "id")!, Str(Prop(i, "fieldValueByName"), "name"), Flag(i, "isArchived"), Date(i, "createdAt")!.Value, Date(i, "updatedAt")!.Value, ReadItem(Prop(i, "content"))), ct);
+                Str(i, "id")!, StatusKeys.Name(Str(Prop(i, "fieldValueByName"), "name")), Flag(i, "isArchived"), Date(i, "createdAt")!.Value, Date(i, "updatedAt")!.Value, ReadItem(Prop(i, "content"))), ct);
 
     private const string StatusEvents = "timelineItems(first:100,after:$after,itemTypes:[PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]){pageInfo{hasNextPage endCursor} nodes{"
         + "... on ProjectV2ItemStatusChangedEvent{id createdAt previousStatus status wasAutomated project{id}}}}";
@@ -110,7 +110,7 @@ public sealed class GitHubReader(GitHubTransport transport) : IGitHubReader
                 foreach (var e in List(page, "nodes").Where(n => n.ValueKind == JsonValueKind.Object))
                     // A board this token cannot see has no ID here. It is not part of the portfolio.
                     if (Str(Prop(e, "project"), "id") is { } project && Str(e, "id") is { } eventId)
-                        events.Add(new(eventId, id, project, Str(e, "previousStatus"), Str(e, "status"), Flag(e, "wasAutomated"), Date(e, "createdAt")!.Value));
+                        events.Add(new(eventId, id, project, StatusKeys.Name(Str(e, "previousStatus")), StatusKeys.Name(Str(e, "status")), Flag(e, "wasAutomated"), Date(e, "createdAt")!.Value));
                 if (!Flag(Prop(page, "pageInfo"), "hasNextPage")) break;
                 var (more, moreErrors) = await transport.QueryAsync(organisation, HistoryQuery,
                     new Dictionary<string, object?> { ["ids"] = new[] { id }, ["after"] = Str(Prop(page, "pageInfo"), "endCursor") }, "status history", ct);

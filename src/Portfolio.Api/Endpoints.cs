@@ -91,6 +91,18 @@ public static class Endpoints
             .RequireAuthorization(Authentication.EditorPolicy).WithName("deleteRule");
 
         // Repository health: everyone sees the explained score. Roles and weights: Editors, the whole portfolio level only Administrators.
+        api.MapGet("/repositories/{id:long}", async (long id, HttpContext http, UserService users, PortfolioQueries queries, CancellationToken ct) =>
+            await queries.RepositoryAsync(await users.ScopeAsync(http.User.UserId(), ct), id, ct)).WithName("getRepository");
+        api.MapGet("/work-items/{id:long}", async (long id, HttpContext http, UserService users, FlowService flow, CancellationToken ct) =>
+            await flow.HistoryAsync(await users.ScopeAsync(http.User.UserId(), ct), id, ct)).WithName("getWorkItem");
+
+        // Personal views and the personal layout of the portfolio page.
+        api.MapGet("/views", (HttpContext http, SavedViewService views, CancellationToken ct) => views.ListAsync(http.User.UserId(), ct)).WithName("listViews");
+        api.MapPost("/views", (NewView body, HttpContext http, SavedViewService views, CancellationToken ct) => views.AddAsync(http.User.UserId(), body, ct)).WithName("addView");
+        api.MapDelete("/views/{id:long}", (long id, HttpContext http, SavedViewService views, CancellationToken ct) => views.DeleteAsync(http.User.UserId(), id, ct)).WithName("deleteView");
+        api.MapGet("/layout", (HttpContext http, SavedViewService views, CancellationToken ct) => views.LayoutAsync(http.User.UserId(), ct)).WithName("getLayout");
+        api.MapPut("/layout", (DashboardLayout body, HttpContext http, SavedViewService views, CancellationToken ct) => views.SaveLayoutAsync(http.User.UserId(), body, ct)).WithName("saveLayout");
+
         api.MapGet("/repository-health", async (HttpContext http, UserService users, HealthService health, CancellationToken ct) =>
             await health.ListAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listHealth");
         api.MapPut("/repositories/{id:long}/role", async (long id, SetRepositoryRole body, HttpContext http, UserService users, HealthService health, CancellationToken ct) =>
