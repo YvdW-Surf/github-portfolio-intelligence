@@ -66,10 +66,46 @@ internal static class PortfolioModel
             Named(e, "release", x => x.GitHubId);
             e.HasOne<Repository>().WithMany().HasForeignKey(x => x.RepositoryId);
         });
+        b.Entity<EventRecord>(e =>
+        {
+            e.ToTable("event_record");
+            e.Property(x => x.Source).HasConversion<string>();
+            e.Ignore(x => x.Moment);
+            e.HasIndex(x => new { x.Source, x.ExternalId }).IsUnique();
+            e.HasIndex(x => new { x.WorkItemId, x.OccurredAt });
+            e.HasIndex(x => x.ProjectItemId);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
+            e.HasOne<WorkItem>().WithMany().HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ProjectItem>().WithMany().HasForeignKey(x => x.ProjectItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<StatusPeriod>(e =>
+        {
+            e.ToTable("status_period");
+            e.Property(x => x.Quality).HasConversion<string>();
+            e.HasIndex(x => new { x.ProjectItemId, x.StartedAt });
+            e.HasIndex(x => new { x.StartedAt, x.EndedAt });
+            e.HasIndex(x => new { x.ProjectId, x.Status });
+            e.HasOne<ProjectItem>().WithMany().HasForeignKey(x => x.ProjectItemId);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
+        });
+        b.Entity<RepositorySnapshot>(e =>
+        {
+            e.ToTable("repository_snapshot");
+            e.HasKey(x => new { x.RepositoryId, x.Day });
+            e.Property(x => x.CiState).HasConversion<string>();
+            e.HasOne<Repository>().WithMany().HasForeignKey(x => x.RepositoryId);
+        });
+        b.Entity<ProjectSnapshot>(e =>
+        {
+            e.ToTable("project_snapshot");
+            e.HasKey(x => new { x.ProjectId, x.Day, x.Status });
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
+        });
         b.Entity<SyncRun>(e =>
         {
             e.ToTable("sync_run");
             e.Property(x => x.State).HasConversion<string>();
+            e.Property(x => x.Kind).HasConversion<string>();
             // Filled only while a run is active, so the unique index allows one active run at a time.
             e.Property<int?>("ActiveSlot").HasComputedColumnSql("CASE WHEN state IN ('Queued', 'Running') THEN 1 END", stored: true);
             e.HasIndex("ActiveSlot").IsUnique();

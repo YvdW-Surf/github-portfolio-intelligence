@@ -2,7 +2,7 @@
 
 Phase 2 design, 2026-12-18. **Approved.** The [implementation plan](IMPLEMENTATION_PLAN.md) shows what has been built.
 
-PostgreSQL with Entity Framework Core migrations. The model has 25 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
+PostgreSQL with Entity Framework Core migrations. The model has 24 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
 
 ## 1. Portfolio, work and history
 
@@ -97,22 +97,25 @@ erDiagram
   }
   event_record {
     bigint id PK
+    text source "github or observed"
     text external_id
-    text event_type
-    text source
-    text quality
+    bigint project_id FK
+    bigint work_item_id FK
+    bigint project_item_id FK
+    text previous_status
+    text status
     timestamptz occurred_at
     timestamptz observed_at
-    jsonb data
+    timestamptz observed_after
   }
   status_period {
     bigint id PK
     bigint project_item_id FK
+    bigint project_id FK
     text status
     timestamptz started_at
     timestamptz ended_at
     boolean start_is_known
-    boolean is_bulk_change
     text quality
   }
   workflow {
@@ -168,7 +171,6 @@ erDiagram
   repository |o--o{ setting : overrides
   organisation |o--o{ health_rule : overrides
   sync_run ||--o{ sync_message : reports
-  organisation ||--o{ sync_checkpoint : tracks
 
   app_user {
     bigint id PK
@@ -238,12 +240,6 @@ erDiagram
     timestamptz waiting_until
     int requests "and counters per kind"
   }
-  sync_checkpoint {
-    bigint organisation_id PK
-    text data_set PK
-    text cursor
-    timestamptz last_success
-  }
   sync_message {
     bigint id PK
     bigint sync_run_id FK
@@ -297,6 +293,9 @@ erDiagram
 | Roles, UserRoles | `role` on the user | Three fixed roles |
 | Global, organisation and project settings | `setting` with a scope | One way to handle overrides |
 | MetricSnapshots | Left out | Calculated on request; see [ARCHITECTURE.md](ARCHITECTURE.md#2-main-decisions) |
+| `sync_checkpoint` table | Checkpoint columns: `issues_read_at` and `pull_requests_read_at` on `repository`, `items_read_for` on `project`, `history_read_for` on `project_item` | Each repository, board and card continues from its own point. Built in phase 5 |
+| `event_record.data`, `event_type` | Columns for the old and new status | Status changes are the only kind of event so far; plain columns are easier to query |
+| `status_period.is_bulk_change` | Computed with the metrics | Depends on other cards and a setting, so storing it would need a rebuild after every change |
 | GitHubAppInstallations, GitHubConnections | `is_connected` on the organisation; `installation_id` stays empty until a GitHub App is used | One token for all organisations |
 | SavedViews, DashboardLayouts, UserPreferences | `saved_view` with `kind` | All are personal, named content |
 | Not present | `organisation_access` | Private data needs explicit permission |

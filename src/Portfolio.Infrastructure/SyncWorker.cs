@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -6,8 +7,12 @@ using Portfolio.Domain;
 
 namespace Portfolio.Infrastructure;
 
-/// <summary>Carries out requested runs one at a time, outside web requests.</summary>
-public sealed class SyncWorker(IPortfolioDbFactory databases, Discovery discovery, IGitHubReader gitHub, TimeProvider clock, ILogger<SyncWorker> logger) : BackgroundService, ISyncSignal
+/// <param name="Automatic">Starts runs at startup and every day. Switched off in tests that start runs themselves.</param>
+public sealed record SyncOptions(bool Automatic);
+
+/// <summary>Starts runs when they are due and carries them out one at a time, outside web requests.</summary>
+public sealed class SyncWorker(IPortfolioDbFactory databases, Discovery discovery, IGitHubReader gitHub, IGitHubTokenSource token, SyncOptions options, TimeProvider clock,
+    ILogger<SyncWorker> logger) : BackgroundService, ISyncSignal
 {
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan Dead = TimeSpan.FromSeconds(30);
@@ -16,11 +21,14 @@ public sealed class SyncWorker(IPortfolioDbFactory databases, Discovery discover
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        var atStartup = true;
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 await MarkInterruptedAsync(ct);
+                if (options.Automatic) await ScheduleAsync(atStartup, ct);
+                atStartup = false;
                 if (await ClaimAsync(ct) is { } id) await RunAsync(id, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
@@ -38,13 +46,37 @@ public sealed class SyncWorker(IPortfolioDbFactory databases, Discovery discover
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.State, SyncState.Interrupted).SetProperty(r => r.WaitingUntil, (DateTimeOffset?)null).SetProperty(r => r.FinishedAt, now), ct);
     }
 
+    /// <summary>Adds a startup or daily run when one is due. Interrupted runs need nothing special: the checkpoints make the next run continue.</summary>
+    private async Task ScheduleAsync(bool atStartup, CancellationToken ct)
+    {
+        await using var db = databases.Create();
+        if (!token.IsConfigured || !await db.Organisations.AnyAsync(o => o.IsConnected, ct)) return;
+        var settings = await db.Settings.AsNoTracking().Where(s => s.OrganisationId == null).ToListAsync(ct);
+        string Setting(string key) => SettingCatalogue.Resolve(SettingCatalogue.Find(key)!, settings, null);
+        var now = clock.GetUtcNow();
+        var daily = SyncPlan.LastDailyTime(now, TimeOnly.ParseExact(Setting(SettingCatalogue.DailySyncTime), "HH:mm", CultureInfo.InvariantCulture),
+            TimeZoneInfo.FindSystemTimeZoneById(Setting(SettingCatalogue.TimeZone)));
+        await db.ExclusiveAsync("sync-start", async () =>
+        {
+            if (await db.SyncRuns.AnyAsync(r => r.State == SyncState.Queued || r.State == SyncState.Running, ct)) return 0;
+            var last = await db.SyncRuns.MaxAsync(r => (DateTimeOffset?)r.CreatedAt, ct);
+            if (SyncPlan.Due(atStartup, now, last, daily) is not { } kind) return 0;
+            logger.LogInformation("Starting a {Kind} synchronisation", kind);
+            db.SyncRuns.Add(new SyncRun { State = SyncState.Queued, Kind = kind, CreatedAt = now, HeartbeatAt = now });
+            return await db.SaveChangesAsync(ct);
+        }, ct);
+    }
+
+    /// <summary>Whether the run reads everything is decided here, unless it was requested, so a run queued long ago still gets the right kind.</summary>
     private async Task<long?> ClaimAsync(CancellationToken ct)
     {
         await using var db = databases.Create();
         var now = clock.GetUtcNow();
         var id = await db.SyncRuns.Where(r => r.State == SyncState.Queued).OrderBy(r => r.Id).Select(r => (long?)r.Id).FirstOrDefaultAsync(ct);
-        return id is not null && await db.SyncRuns.Where(r => r.Id == id && r.State == SyncState.Queued)
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.State, SyncState.Running).SetProperty(r => r.StartedAt, now).SetProperty(r => r.HeartbeatAt, now), ct) == 1 ? id : null;
+        if (id is null) return null;
+        var full = SyncPlan.NeedsFullRun(await db.Organisations.Where(o => o.IsConnected).Select(o => o.LastFullSync).ToListAsync(ct), now);
+        return await db.SyncRuns.Where(r => r.Id == id && r.State == SyncState.Queued).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.State, SyncState.Running).SetProperty(r => r.StartedAt, now).SetProperty(r => r.HeartbeatAt, now).SetProperty(r => r.IsFull, r => r.IsFull || full), ct) == 1 ? id : null;
     }
 
     private async Task RunAsync(long id, CancellationToken ct)

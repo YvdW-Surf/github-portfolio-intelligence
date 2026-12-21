@@ -2,7 +2,7 @@
 
 Shows how work flows across several GitHub organisations: projects, repositories, tickets, releases and CI health.
 
-**Status:** phase 4 of 10. The application reads organisations, projects, repositories, issues, CI state and releases, and shows how projects and repositories relate. Flow figures and dashboards follow in phases 5 to 8; see the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+**Status:** phase 5 of 10. The application reads organisations, projects, repositories, issues, CI state and releases, keeps the status history of every card, and updates itself every day. Flow figures and dashboards follow in phases 6 to 8; see the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Start
 

@@ -13,6 +13,8 @@ services:
       GitHub__WebUrl: http://localhost:5091/
       GitHub__TokenUrl: http://github:5091/
       GitHub__ApiUrl: http://github:5091/
+      # The tests start runs themselves.
+      Sync__Automatic: "false"
   github:
     image: node:24-alpine
     command: ["node", "/fake-github.mjs"]

@@ -62,9 +62,9 @@ public static class Endpoints
             await relationships.DecideAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), projectId, repositoryId, body.Decision, ct);
             return TypedResults.NoContent();
         }).RequireAuthorization(Authentication.EditorPolicy).WithName("decideRelationship");
-        api.MapPost("/sync", async Task<NoContent> (HttpContext http, SyncService sync, CancellationToken ct) =>
+        api.MapPost("/sync", async Task<NoContent> (bool? full, HttpContext http, SyncService sync, CancellationToken ct) =>
         {
-            await sync.StartAsync(http.User.UserId(), ct);
+            await sync.StartAsync(http.User.UserId(), full ?? false, ct);
             return TypedResults.NoContent();
         }).RequireAuthorization(Authentication.EditorPolicy).WithName("startSync");
 

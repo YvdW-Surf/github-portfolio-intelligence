@@ -12,7 +12,10 @@ public sealed record ProjectView(long Id, string Organisation, int Number, strin
 public sealed record CiCount(CiState State, int Repositories);
 public sealed record NotCounted(IReadOnlyList<string> Organisations, int Forks, int Archived, int Missing);
 public sealed record OverviewView(int Organisations, int Projects, int Repositories, int OpenIssues, int OpenPullRequests, IReadOnlyList<CiCount> Ci, NotCounted NotCounted);
-public sealed record ReportRow(string Organisation, bool IsConnected, bool IncludesPrivate, DateTimeOffset? LastSuccessfulSync, int Repositories, int PrivateRepositories, int ArchivedRepositories, int Forks, int EmptyRepositories,
+/// <param name="CardsWithHistory">Cards whose status changes GitHub recorded.</param>
+/// <param name="CardsDifferingFromHistory">Cards whose current status differs from the last change GitHub recorded, so the change was observed instead.</param>
+public sealed record ReportRow(string Organisation, bool IsConnected, bool IncludesPrivate, DateTimeOffset? LastSuccessfulSync, DateTimeOffset? LastFullSync,
+    int CardsWithHistory, int CardsDifferingFromHistory, int Repositories, int PrivateRepositories, int ArchivedRepositories, int Forks, int EmptyRepositories,
     int Projects, int ClosedProjects, int BoardItems, int ArchivedBoardItems, int UnreadableBoardItems, int Issues, int PullRequests, int Workflows, int Releases, int UnreliableCreationDates, int Missing);
 
 /// <summary>Read-only pages. Every query starts from what the user may see, so that totals never include hidden data.</summary>
@@ -83,6 +86,13 @@ public class PortfolioQueries(IPortfolioDb db)
                               Unreliable = g.Count(w => w.CreatedAtUnreliable && w.MissingSince == null),
                               Missing = g.Count(w => w.MissingSince != null),
                           }).ToDictionaryAsync(x => x.Key, ct);
+        var history = await (from i in BoardItems(scope)
+                             join p in db.Projects on i.ProjectId equals p.Id
+                             where p.MissingSince == null
+                             let github = db.EventRecords.Any(e => e.Source == EventSource.GitHub && e.ProjectItemId == i.Id)
+                             let observed = db.StatusPeriods.Any(x => x.ProjectItemId == i.Id && x.EndedAt == null && x.Quality == DataQuality.Observed)
+                             group new { github, observed } by p.OrganisationId into g
+                             select new { g.Key, WithHistory = g.Count(x => x.github), Differing = g.Count(x => x.github && x.observed) }).ToDictionaryAsync(x => x.Key, ct);
         var board = await (from i in BoardItems(scope)
                            join p in db.Projects on i.ProjectId equals p.Id
                            where p.MissingSince == null
@@ -94,8 +104,8 @@ public class PortfolioQueries(IPortfolioDb db)
         {
             var ours = repositories.Where(x => x.OrganisationId == o.Id).ToLookup(x => x.MissingSince is null);
             var boards = projects.Where(x => x.OrganisationId == o.Id).ToLookup(x => x.MissingSince is null);
-            var (r, p, w, b) = (ours[true].ToList(), boards[true].ToList(), work.GetValueOrDefault(o.Id), board.GetValueOrDefault(o.Id));
-            return new ReportRow(o.Login, o.IsConnected, scope.WithPrivate.Contains(o.Id), o.LastSuccessfulSync, r.Count, r.Count(x => x.IsPrivate), r.Count(x => x.IsArchived), r.Count(x => x.IsFork), r.Count(x => x.IsEmpty),
+            var (r, p, w, b, h) = (ours[true].ToList(), boards[true].ToList(), work.GetValueOrDefault(o.Id), board.GetValueOrDefault(o.Id), history.GetValueOrDefault(o.Id));
+            return new ReportRow(o.Login, o.IsConnected, scope.WithPrivate.Contains(o.Id), o.LastSuccessfulSync, o.LastFullSync, h?.WithHistory ?? 0, h?.Differing ?? 0, r.Count, r.Count(x => x.IsPrivate), r.Count(x => x.IsArchived), r.Count(x => x.IsFork), r.Count(x => x.IsEmpty),
                 p.Count, p.Count(x => x.IsClosed), b?.Items ?? 0, b?.Archived ?? 0, b?.Unreadable ?? 0, w?.Issues ?? 0, w?.PullRequests ?? 0,
                 workflows.GetValueOrDefault(o.Id), releases.GetValueOrDefault(o.Id), w?.Unreliable ?? 0, ours[false].Count() + boards[false].Count() + (w?.Missing ?? 0));
         })];

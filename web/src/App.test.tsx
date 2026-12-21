@@ -11,7 +11,7 @@ let requests: Request[];
 
 beforeEach(() => {
   requests = [];
-  routes = { 'GET /api/organisations': { body: [] }, 'GET /api/admin/organisations': { body: [] }, 'GET /api/sync': { body: { isConfigured: true, latest: null } } };
+  routes = { 'GET /api/organisations': { body: [] }, 'GET /api/admin/organisations': { body: [] }, 'GET /api/sync': { body: { isConfigured: true, latest: null, dataFrom: null } } };
   vi.stubGlobal('fetch', async (request: Request) => {
     requests.push(request.clone());
     const reply = routes[`${request.method} ${new URL(request.url).pathname}`] ?? { status: 404, body: { title: 'Not found.' } };
@@ -115,9 +115,18 @@ test('a failed update keeps the old data in view and says so', async () => {
   session('Viewer');
   routes['GET /api/organisations'] = { body: [organisation] };
   routes['GET /api/repositories'] = { body: [repository] };
-  routes['GET /api/sync'] = { body: { isConfigured: true, latest: { id: 1, state: 'Failed', createdAt: '2026-12-02T09:00:00Z', finishedAt: '2026-12-02T09:01:00Z', waitingUntil: null, organisations: 0, requests: 3, messages: [], hiddenMessages: 0 } } };
+  routes['GET /api/sync'] = { body: { isConfigured: true, latest: { id: 1, state: 'Failed', kind: 'Manual', isFull: false, createdAt: '2026-12-02T09:00:00Z', finishedAt: '2026-12-02T09:01:00Z', waitingUntil: null, organisations: 0, requests: 3, messages: [], hiddenMessages: 0 }, dataFrom: null } };
   open('/repositories');
   expect(await screen.findByText(/failed. The data below is older/)).toBeTruthy();
   expect(await screen.findByRole('row', { name: /api/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
+});
+
+test('figures from an organisation that was not read for a while are pointed out', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/repositories'] = { body: [repository] };
+  routes['GET /api/sync'] = { body: { isConfigured: true, latest: { id: 2, state: 'CompletedWithErrors', kind: 'Daily', isFull: false, createdAt: '2026-12-20T05:00:00Z', finishedAt: '2026-12-20T05:05:00Z', waitingUntil: null, organisations: 1, requests: 30, messages: [], hiddenMessages: 0 }, dataFrom: '2026-12-01T05:00:00Z' } };
+  open('/repositories');
+  expect(await screen.findByText(/Some figures are from/)).toBeTruthy();
 });

@@ -19,9 +19,10 @@ const issue = { __typename: 'Issue', id: 'I_1', number: 1, title: 'First ticket'
   timelineItems: { nodes: [{ isCrossRepository: true, source: { repository: { id: 'R_handbook' } } }] } };
 const board = { id: 'P_1', number: 1, title: 'Roadmap', shortDescription: null, url: 'https://github.test/p', public: true, closed: false, updatedAt: day,
   repositories: { totalCount: 0, nodes: [] }, field: { options: [{ name: 'To do' }, { name: 'Done' }] } };
-const answer = (query) => query.includes('projectsV2') ? { organization: { projectsV2: page(board) } }
+const answer = (query) => query.includes('nodes(ids') ? { nodes: [{ id: 'I_1', timelineItems: page({ id: 'E_1', createdAt: day, previousStatus: null, status: 'To do', wasAutomated: false, project: { id: 'P_1' } }) }] }
+  : query.includes('projectsV2') ? { organization: { projectsV2: page(board) } }
   : query.includes('{organization') ? { organization: { repositories: page(repository('gateway', 1), repository('handbook', 0)) } }
-  : query.includes('node(id') ? { node: { items: page({ id: 'C_1', isArchived: false, updatedAt: day, fieldValueByName: { name: 'To do' }, content: issue }) } }
+  : query.includes('node(id') ? { node: { items: page({ id: 'C_1', isArchived: false, createdAt: day, updatedAt: day, fieldValueByName: { name: 'To do' }, content: issue }) } }
   : { repository: { issues: page(issue) } };
 
 createServer(async (request, response) => {

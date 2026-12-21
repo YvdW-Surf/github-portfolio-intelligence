@@ -44,11 +44,12 @@ public abstract class DiscoveryTest(PostgresServer postgres) : ApiTest(postgres)
         (await Put(admin, $"/api/admin/users/{id}/access", new SetAccess(grants))).EnsureSuccessStatusCode();
     }
 
-    protected Task<HttpResponseMessage> StartAsync() => admin.PostAsync("/api/sync", null, Ct);
+    protected Task<HttpResponseMessage> StartAsync(bool full = false) => admin.PostAsync(full ? "/api/sync?full=true" : "/api/sync", null, Ct);
 
-    protected async Task<SyncRunView> SyncAsync()
+    /// <param name="full">Read everything. Otherwise only the first run of an organisation does.</param>
+    protected async Task<SyncRunView> SyncAsync(bool full = false)
     {
-        Assert.Equal(HttpStatusCode.NoContent, (await StartAsync()).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await StartAsync(full)).StatusCode);
         return await FinishedAsync();
     }
 
@@ -107,18 +108,19 @@ public sealed class FailedPartTests(PostgresServer postgres) : DiscoveryTest(pos
     [InlineData("acme/api releases")]
     [InlineData("acme/api workflows")]
     [InlineData("P_acme_1 items")]
+    [InlineData("history")]
     public async Task A_failed_part_is_reported_and_marks_nothing_as_missing(string part)
     {
         await ConnectAsync();
         await SyncAsync();
         var before = await ReportAsync(admin);
         GitHub.Failing.Add(part);
-        var run = await SyncAsync();
+        var run = await SyncAsync(full: true);
         Assert.Equal(SyncState.CompletedWithErrors, run.State);
         Assert.Single(run.Messages, m => m.Message.Contains("No permission") || m.Message.Contains("not accessible"));
-        Assert.Equal(before, await ReportAsync(admin));
+        Assert.Equal(before with { LastFullSync = null }, (await ReportAsync(admin)) with { LastFullSync = null });
         GitHub.Failing.Clear();
-        Assert.Equal(SyncState.Succeeded, (await SyncAsync()).State);
+        Assert.Equal(SyncState.Succeeded, (await SyncAsync(full: true)).State);
     }
 }
 
@@ -133,13 +135,13 @@ public sealed class ChangedDataTests(PostgresServer postgres) : DiscoveryTest(po
         api.Issues.RemoveAt(1);
         board.Cards.RemoveAt(1);
         api.PullRequests[0] = api.PullRequests[0] with { State = "MERGED" };
-        await SyncAsync();
+        await SyncAsync(full: true);
         Assert.NotNull(await Db(d => d.WorkItems.Where(w => w.GitHubId == "I_2").Select(w => w.MissingSince).SingleAsync(Ct)));
         Assert.Equal(1, (await ReportAsync(admin)).Missing);
         var merged = await Db(d => d.WorkItems.SingleAsync(w => w.GitHubId == "PR_1", Ct));
         Assert.Equal((WorkItemState.Merged, null), (merged.State, merged.MissingSince));
         api.Issues.Add(issue);
-        await SyncAsync();
+        await SyncAsync(full: true);
         Assert.Equal(0, (await ReportAsync(admin)).Missing);
     }
 

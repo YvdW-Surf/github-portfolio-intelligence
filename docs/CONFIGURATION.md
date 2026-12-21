@@ -30,4 +30,6 @@ An organisation uses its own value, then the global value, then the default. **R
 
 Which organisations are read, and whether they count in portfolio totals, is set on the **Organisations** page.
 
-These settings are stored now and take effect when the features that use them are built: daily synchronisation in phase 5, reporting in phase 6 and repository health in phase 7.
+The daily synchronisation time and the time zone are used from phase 5: the time zone also decides which day a snapshot belongs to. The other settings take effect with reporting in phase 6 and repository health in phase 7.
+
+`Sync__Automatic=false` in the environment switches off runs at startup and every day. Only the test stack uses it.
