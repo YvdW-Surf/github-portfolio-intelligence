@@ -90,6 +90,18 @@ public static class Endpoints
             await config.DeleteRuleAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), id, ct))
             .RequireAuthorization(Authentication.EditorPolicy).WithName("deleteRule");
 
+        // Repository health: everyone sees the explained score. Roles and weights: Editors, the whole portfolio level only Administrators.
+        api.MapGet("/repository-health", async (HttpContext http, UserService users, HealthService health, CancellationToken ct) =>
+            await health.ListAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listHealth");
+        api.MapPut("/repositories/{id:long}/role", async (long id, SetRepositoryRole body, HttpContext http, UserService users, HealthService health, CancellationToken ct) =>
+            await health.SetRoleAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), id, body, ct))
+            .RequireAuthorization(Authentication.EditorPolicy).WithName("setRepositoryRole");
+        api.MapGet("/repository-health/weights", async (long? organisationId, HttpContext http, UserService users, HealthService health, CancellationToken ct) =>
+            await health.RulesAsync(await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), organisationId, ct)).WithName("listHealthWeights");
+        api.MapPut("/repository-health/weights", async (SetHealthWeight body, HttpContext http, UserService users, HealthService health, CancellationToken ct) =>
+            await health.SetWeightAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), body, ct))
+            .RequireAuthorization(Authentication.EditorPolicy).WithName("setHealthWeight");
+
         api.MapGet("/settings", (long? organisationId, SettingService settings, CancellationToken ct) => settings.ListAsync(organisationId, ct))
             .RequireAuthorization(Authentication.AdministratorPolicy).WithName("listSettings");
         api.MapPut("/settings/{key}", (string key, long? organisationId, SetSetting body, HttpContext http, SettingService settings, CancellationToken ct) =>

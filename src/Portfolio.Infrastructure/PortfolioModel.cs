@@ -15,6 +15,7 @@ internal static class PortfolioModel
             e.HasIndex(x => x.OrganisationId);
             e.Property(x => x.Role).HasConversion<string>();
             e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.RoleSetBy);
         });
         b.Entity<Project>(e =>
         {
@@ -121,6 +122,17 @@ internal static class PortfolioModel
             e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId);
             e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
             e.ToTable(t => t.HasCheckConstraint("ck_classification_rule_level", "organisation_id IS NULL OR project_id IS NULL"));
+        });
+        b.Entity<HealthRule>(e =>
+        {
+            e.ToTable("health_rule");
+            e.Property(x => x.Role).HasConversion<string>();
+            e.Property(x => x.Indicator).HasConversion<string>();
+            // One weight per role and indicator on each level: the portfolio (empty) or an organisation.
+            e.HasIndex(x => new { x.OrganisationId, x.Role, x.Indicator }).IsUnique().AreNullsDistinct(false);
+            e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ChangedBy);
+            e.ToTable(t => t.HasCheckConstraint("ck_health_rule_weight", "weight BETWEEN 0 AND 100"));
         });
         b.Entity<SyncRun>(e =>
         {

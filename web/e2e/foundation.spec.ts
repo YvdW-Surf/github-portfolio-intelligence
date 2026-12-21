@@ -71,6 +71,12 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
   await admin.getByRole('row', { name: /Failing/ }).getByRole('link').click();
   await expect(admin.getByRole('row', { name: /gateway/ })).toContainText('Failing');
   await expect(admin.getByRole('row', { name: /handbook/ })).toHaveCount(0);
+  // The health score opens into its calculation; the failing workflow costs its points.
+  await admin.getByRole('button', { name: /Health of gateway/ }).click();
+  const calculation = admin.getByRole('dialog', { name: 'Health of gateway' });
+  await expect(calculation).toContainText(/points earned/);
+  await expect(calculation.getByRole('row', { name: /Own workflows passing/ })).toContainText('Not met');
+  await admin.keyboard.press('Escape');
 
   await admin.getByRole('link', { name: 'Projects', exact: true }).click();
   await expect(admin.getByRole('row', { name: /Roadmap/ })).toContainText('To do 1 · Done 0');

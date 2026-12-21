@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { client, unwrap, useChange, useDiscoveryReport, useProjects, useRelationships, useRepositories, type Relationship, type Repository } from '../api';
 import { CiLabel, Empty, ErrorMessage, Loaded, Page, ciLabels, formatDate, number, plural } from '../ui';
+import { BandLabel, HealthCell, bandLabels, bandOf, roleLabels, useHealth, type HealthBand } from './HealthPages';
 
 /** Filters live in the address, so a view can be shared. */
 function useFilters() {
@@ -66,6 +67,35 @@ function FlowFigures() {
   );
 }
 
+/** Active repositories by health band, each opening the list behind it. */
+function HealthSummary() {
+  const repositories = useRepositories();
+  const health = useHealth();
+  const left = useLeftOut();
+  if (!repositories.data || !health.data) return null;
+  const counted = new Set(repositories.data.filter((r) => !r.isArchived && r.role !== 'Fork' && !r.missingSince && !left.has(r.organisation)).map((r) => r.id));
+  const scored = health.data.filter((h) => counted.has(h.repositoryId));
+  const bands = (Object.keys(bandLabels) as HealthBand[]).map((band) => ({ band, repositories: scored.filter((h) => bandOf(h.score) === band).length }));
+  const incomplete = scored.filter((h) => h.isIncomplete).length;
+  return (
+    <Card withBorder component="section" aria-labelledby="health-title">
+      <Title order={2} size="h4" id="health-title">Health of active repositories</Title>
+      <Text size="sm" c="dimmed" mb="sm">Recent commits, CI and project relationships, weighted by the kind of repository. Planning repositories get no score.{incomplete > 0 ? ` ${plural(incomplete, 'score is', 'scores are')} incomplete because some data is missing.` : ''}</Text>
+      <Table>
+        <Table.Thead><Table.Tr><Table.Th>Health</Table.Th><Table.Th ta="right">Repositories</Table.Th></Table.Tr></Table.Thead>
+        <Table.Tbody>
+          {bands.map((b) => (
+            <Table.Tr key={b.band}>
+              <Table.Td><BandLabel band={b.band} /></Table.Td>
+              <Table.Td ta="right"><Anchor component={Link} to={`/repositories?scope=counted&health=${b.band}`}>{number(b.repositories)}</Anchor></Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Card>
+  );
+}
+
 export function PortfolioPage() {
   const query = useQuery({ queryKey: ['data', 'overview'], queryFn: () => unwrap(client.GET('/api/overview')) });
   return (
@@ -85,6 +115,7 @@ export function PortfolioPage() {
                 <Figure label="Open pull requests" value={o.openPullRequests} to="/repositories?scope=counted" />
               </SimpleGrid>
               {left.length > 0 && <Text size="sm" c="dimmed">Not counted: {left.join('; ')}.</Text>}
+              <HealthSummary />
               <Card withBorder component="section" aria-labelledby="ci-title">
                 <Title order={2} size="h4" id="ci-title">CI state of active repositories</Title>
                 <Text size="sm" c="dimmed" mb="sm">The latest result on the default branch. One failing workflow makes the repository failing.</Text>
@@ -174,31 +205,34 @@ export function ProjectsPage() {
   );
 }
 
-const roleLabels: Record<Repository['role'], string> = { Code: 'Code', Planning: 'Planning', Fork: 'Fork' };
 
-export function RepositoriesPage() {
+export function RepositoriesPage({ canEdit }: { canEdit: boolean }) {
   const query = useRepositories();
+  const health = useHealth();
+  const scores = new Map((health.data ?? []).map((h) => [h.repositoryId, h]));
   const filters = useFilters();
   const left = useLeftOut();
   return (
-    <Page title="Repositories" description="Activity, releases and CI state. Commits by bots, such as Renovate, do not count as activity by people.">
+    <Page title="Repositories" description="Health, activity, releases and CI state. Every health score opens into its calculation. Commits by bots, such as Renovate, do not count as activity by people.">
       <Loaded query={query}>
         {(all) => {
           if (all.length === 0) return <Empty icon={IconGitFork} title="No repositories found">The connected organisations have no repositories you may see.</Empty>;
           const counted = (r: Repository) => !r.isArchived && r.role !== 'Fork' && !r.missingSince && !left.has(r.organisation);
           const list = all.filter((r) => contains(filters.get('q'), r.name, r.description, r.language) && (!filters.get('org') || r.organisation === filters.get('org'))
-            && (!filters.get('ci') || r.ci === filters.get('ci')) && (!filters.get('scope') || counted(r)));
+            && (!filters.get('ci') || r.ci === filters.get('ci')) && (!filters.get('scope') || counted(r))
+            && (!filters.get('health') || bandOf(scores.get(r.id)?.score ?? null) === filters.get('health')));
           return (
             <>
               <FilterBar filters={filters} organisations={distinct(all.map((r) => r.organisation))}>
+                <Choice filters={filters} name="health" label="Health" all="All scores" options={Object.entries(bandLabels).map(([value, [label]]) => ({ value, label }))} />
                 <Choice filters={filters} name="ci" label="CI state" all="All states" options={Object.entries(ciLabels).map(([value, [label]]) => ({ value, label }))} />
                 <Choice filters={filters} name="scope" label="Show" all="Everything" options={countedScope} />
               </FilterBar>
               <Text size="sm" role="status">{list.length} of {plural(all.length, 'repository', 'repositories')}</Text>
-              <Table.ScrollContainer minWidth={860}>
+              <Table.ScrollContainer minWidth={980}>
                 <Table verticalSpacing="sm">
                   <Table.Thead><Table.Tr>
-                    <Table.Th>Repository</Table.Th><Table.Th>CI</Table.Th><Table.Th>Last commit by a person</Table.Th><Table.Th>Latest release</Table.Th>
+                    <Table.Th>Repository</Table.Th><Table.Th>Health</Table.Th><Table.Th>CI</Table.Th><Table.Th>Last commit by a person</Table.Th><Table.Th>Latest release</Table.Th>
                     <Table.Th ta="right">Open issues</Table.Th><Table.Th ta="right">Open pull requests</Table.Th><Table.Th ta="right">Projects</Table.Th>
                   </Table.Tr></Table.Thead>
                   <Table.Tbody>
@@ -212,6 +246,7 @@ export function RepositoriesPage() {
                             {r.isPrivate && <PrivateLabel />}{r.isArchived && <Badge size="sm" variant="light" color="gray">Archived</Badge>}{r.missingSince && <MissingLabel since={r.missingSince} />}
                           </Group>
                         </Table.Td>
+                        <Table.Td><HealthCell repository={r} health={scores.get(r.id)} canEdit={canEdit} /></Table.Td>
                         <Table.Td>{r.ci ? <CiLabel state={r.ci} /> : <Text size="sm" c="dimmed">Not read</Text>}</Table.Td>
                         <Table.Td>{r.lastHumanCommitAt ? formatDate(r.lastHumanCommitAt) : r.lastCommitAt ? <>Only bots recently<Text size="xs" c="dimmed">last: {formatDate(r.lastCommitAt)}</Text></> : 'No commits'}</Table.Td>
                         <Table.Td>{r.latestReleaseAt ? <>{r.latestRelease}<Text size="xs" c="dimmed">{formatDate(r.latestReleaseAt)}</Text></> : r.latestTag ? <>None<Text size="xs" c="dimmed">latest tag: {r.latestTag}</Text></> : 'None'}</Table.Td>

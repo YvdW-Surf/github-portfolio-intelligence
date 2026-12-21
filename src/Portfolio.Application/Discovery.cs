@@ -71,19 +71,24 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
         var ids = listing.Items.Select(i => i.GitHubId).ToArray();
         foreach (var moved in await db.Repositories.Where(r => ids.Contains(r.GitHubId) && r.OrganisationId != organisation.Id).ToListAsync(ct)) known[moved.GitHubId] = moved;
         foreach (var r in known.Values) run.Checkpoints[r.GitHubId] = (r.IssuesReadAt, r.PullRequestsReadAt);
+        var suggestions = new List<(long Id, RepositoryRole Role)>();
         foreach (var d in listing.Items)
         {
-            if (!known.TryGetValue(d.GitHubId, out var r)) db.Repositories.Add(r = new Repository { GitHubId = d.GitHubId });
+            var suggested = Repository.SuggestRole(d.IsFork, d.IsEmpty, d.PrimaryLanguage, d.TotalIssues);
+            if (!known.TryGetValue(d.GitHubId, out var r)) db.Repositories.Add(r = new Repository { GitHubId = d.GitHubId, Role = suggested });
+            // An Editor may set the role while this run is busy, so the suggestion is written separately, only where no role was set by hand.
+            else if (r.RoleSetBy is null && r.Role != suggested) suggestions.Add((r.Id, suggested));
             (r.OrganisationId, r.Name, r.FullName, r.Description, r.Url, r.IsPrivate) = (organisation.Id, d.Name, d.FullName, d.Description, d.Url, d.IsPrivate);
             (r.PrimaryLanguage, r.DefaultBranch, r.IsFork, r.IsEmpty, r.IsArchived) = (d.PrimaryLanguage, d.DefaultBranch, d.IsFork, d.IsEmpty, d.IsArchived);
             (r.CreatedAt, r.LastCommitAt, r.LastHumanCommitAt) = (d.CreatedAt, d.LastCommitAt, d.LastHumanCommitAt);
             (r.OpenIssues, r.OpenPullRequests, r.TagCount, r.LatestTag) = (d.OpenIssues, d.OpenPullRequests, d.Tags, d.LatestTag);
             if (!r.Topics.SequenceEqual(d.Topics)) r.Topics = [.. d.Topics];
-            r.Role = Repository.SuggestRole(d.IsFork, d.IsEmpty, d.PrimaryLanguage, d.TotalIssues);
             r.MissingSince = null;
         }
         if (listing.IsComplete) foreach (var gone in known.Values.Where(r => !ids.Contains(r.GitHubId))) gone.MissingSince ??= run.StartedAt;
         await db.SaveChangesAsync(ct);
+        foreach (var (id, role) in suggestions)
+            await db.Repositories.Where(r => r.Id == id && r.RoleSetBy == null).ExecuteUpdateAsync(s => s.SetProperty(r => r.Role, role), ct);
         Interlocked.Add(ref run.Progress.Repositories, listing.Items.Count);
         return listing.Items;
     }
@@ -127,7 +132,11 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
                     .ExecuteUpdateAsync(s => s.SetProperty(w => w.MissingSince, run.StartedAt), ct);
             }
             if (await releases is { } r) await StoreReleasesAsync(db, run, repositoryId, r, ct);
-            if (workflows is not null) await StoreWorkflowsAsync(db, run, repositoryId, workflows, runs, unread, ct);
+            if (workflows is not null)
+            {
+                await StoreWorkflowsAsync(db, run, repositoryId, workflows, runs, unread, ct);
+                repository.WorkflowsReadAt = run.StartedAt;
+            }
             await db.SaveChangesAsync(ct);
         };
     }

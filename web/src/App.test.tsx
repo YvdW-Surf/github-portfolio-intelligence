@@ -200,3 +200,47 @@ test('a status mapping shows its effect before it is saved', async () => {
   expect(await put.json()).toEqual({ organisationId: 1, projectId: null, changes: [{ statusKey: 'delivered', category: 'Wip', activity: 'Waiting' }] });
   expect(await screen.findByText('Set on this level')).toBeTruthy();
 });
+
+const line = (indicator: string, result: string, weight: number, points: number | null, explanation = '') => ({ indicator, result, weight, points, explanation });
+const health = (repositoryId: number, score: number | null, extra: object = {}) => ({
+  repositoryId, role: 'Code', roleSetByHand: false, score, isIncomplete: false, noScore: null, earned: 60, possible: 100, warningMonths: 5, criticalMonths: 7,
+  lines: [line('RecentCommit', 'Partly', 40, 20, 'Last commit on the default branch: 2026-06-01. Older than 5 months, so half the points.'), line('CiPassing', 'Met', 30, 30),
+    line('RecentSuccessfulRun', 'Unknown', 20, null), line('RelatedToProject', 'Met', 10, 10), line('ReleaseAvailable', 'Off', 10, null)], ...extra,
+});
+
+test('a health score opens into its calculation, and an editor can change the kind of repository', async () => {
+  session('Editor');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/repositories'] = { body: [repository, { ...repository, id: 3, name: 'web' }] };
+  routes['GET /api/repository-health'] = { body: [health(1, 60, { isIncomplete: true }), health(3, 90)] };
+  routes['PUT /api/repositories/1/role'] = { body: health(1, null, { role: 'Planning', roleSetByHand: true }) };
+  open('/repositories?health=NeedsCare');
+  expect(await screen.findByText('1 of 2 repositories')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: /Health of api: 60/ }));
+  expect(await screen.findByText(/60 points earned/)).toBeTruthy();
+  expect(screen.getByText(/so half the points/)).toBeTruthy();
+  expect(screen.getByText(/left out rather than counted as failures/)).toBeTruthy();
+  expect(screen.getByText('20 of 40')).toBeTruthy();
+  await userEvent.selectOptions(screen.getByLabelText('Kind of repository'), 'Planning');
+  const put = requests.find((r) => r.method === 'PUT')!;
+  expect(await put.json()).toEqual({ role: 'Planning' });
+});
+
+test('a health weight is saved on the chosen level and can be restored', async () => {
+  session('Editor');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/projects'] = { body: [] };
+  routes['GET /api/rules'] = { body: [] };
+  routes['GET /api/statuses'] = { body: { level: 'Organisation', organisationId: 1, projectId: null, title: 'acme', canEdit: true, needsDecision: 0, statuses: [] } };
+  const release = { role: 'Code', indicator: 'ReleaseAvailable', own: null, inherited: { weight: 10, isEnabled: false } };
+  routes['GET /api/repository-health/weights'] = { body: { organisationId: 1, title: 'acme', canEdit: true, weights: [release] } };
+  routes['PUT /api/repository-health/weights'] = { body: { organisationId: 1, title: 'acme', canEdit: true, weights: [{ ...release, own: { weight: 10, isEnabled: true } }] } };
+  open('/configuration?level=organisation:1');
+  const counts = await screen.findByLabelText('Code: Release available counts');
+  // After saving, the page reads the weights again.
+  routes['GET /api/repository-health/weights'] = routes['PUT /api/repository-health/weights'];
+  await userEvent.click(counts);
+  const put = requests.find((r) => r.method === 'PUT')!;
+  expect(await put.json()).toEqual({ organisationId: 1, role: 'Code', indicator: 'ReleaseAvailable', weight: 10, isEnabled: true });
+  expect(await screen.findByRole('button', { name: 'Restore' })).toBeTruthy();
+});

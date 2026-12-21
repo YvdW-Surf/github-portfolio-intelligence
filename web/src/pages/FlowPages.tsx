@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { client, unwrap, useChange, useProjects, type FlowActivity, type FlowMetric, type LeftOut, type Mapping, type MetricQuality, type StatusCategory, type WeekCount } from '../api';
 import { Empty, ErrorMessage, Loaded, Page, formatDate, number, plural } from '../ui';
+import { HealthWeightsSection } from './HealthPages';
 
 const days = (value: number | null | undefined) => (value === null || value === undefined ? '–' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} days`);
 const percent = (share: number | null | undefined) => (share === null || share === undefined ? '–' : `${Math.round(share * 100)}%`);
@@ -229,7 +230,7 @@ export function ConfigurationPage() {
   const levels = [{ value: '', label: 'All organisations (administrators)' }, ...(organisations.data ?? []).map((o) => ({ value: `organisation:${o.id}`, label: `Organisation: ${o.login}` })),
     ...(projects.data ?? []).map((p) => ({ value: `project:${p.id}`, label: `Project: ${p.title} (${p.organisation})` }))];
   return (
-    <Page title="Configuration" description="What each board status means for the flow figures, and rules for work types and blocked work. A project uses its own mapping, then its organisation's, then the one for all organisations. Suggestions have no effect until you accept them.">
+    <Page title="Configuration" description="What each board status means for the flow figures, and rules for work types and blocked work, and the weights of repository health. A project uses its own mapping, then its organisation's, then the one for all organisations. Suggestions have no effect until you accept them.">
       <NativeSelect label="Level" maw={480} value={level} data={levels} onChange={(e) => { setParams({ level: e.currentTarget.value }, { replace: true }); setChanges({}); preview.reset(); }} />
       <Loaded query={statuses}>
         {(view) => (
@@ -280,6 +281,7 @@ export function ConfigurationPage() {
         )}
       </Loaded>
       <RulesSection organisationId={organisationId} projectId={projectId} />
+      <HealthWeightsSection organisationId={organisationId} projectLevel={projectId !== undefined} />
     </Page>
   );
 }

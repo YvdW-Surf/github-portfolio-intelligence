@@ -2,7 +2,7 @@
 
 Phase 2 design, 2026-12-18. **Approved.** The [implementation plan](IMPLEMENTATION_PLAN.md) shows what has been built.
 
-PostgreSQL with Entity Framework Core migrations. The model has 26 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
+PostgreSQL with Entity Framework Core migrations. The model has 27 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
 
 ## 1. Portfolio, work and history
 
@@ -39,7 +39,8 @@ erDiagram
     text github_id UK
     text full_name
     text visibility
-    text role "code, planning, fork"
+    text role "Code, Planning, Fork, Infrastructure"
+    bigint role_set_by FK "empty while suggested"
     timestamptz last_commit_at
     timestamptz last_human_commit_at
     boolean is_archived
@@ -227,12 +228,13 @@ erDiagram
   }
   health_rule {
     bigint id PK
-    text scope
-    text repository_role
+    bigint organisation_id FK "empty for the portfolio"
+    text role "Code, Fork, Infrastructure"
     text indicator
-    int weight
-    jsonb thresholds
+    int weight "0 to 100"
     boolean is_enabled
+    bigint changed_by FK
+    timestamptz changed_at
   }
   sync_run {
     bigint id PK
@@ -296,10 +298,11 @@ erDiagram
 | Roles, UserRoles | `role` on the user | Three fixed roles |
 | Global, organisation and project settings | `setting` with a scope | One way to handle overrides |
 | MetricSnapshots | Left out | Calculated on request; see [ARCHITECTURE.md](ARCHITECTURE.md#2-main-decisions) |
-| `sync_checkpoint` table | Checkpoint columns: `issues_read_at` and `pull_requests_read_at` on `repository`, `items_read_for` on `project`, `history_read_for` on `project_item` | Each repository, board and card continues from its own point. Built in phase 5 |
+| `sync_checkpoint` table | Checkpoint columns: `issues_read_at`, `pull_requests_read_at` and `workflows_read_at` on `repository`, `items_read_for` on `project`, `history_read_for` on `project_item` | Each repository, board and card continues from its own point. Built in phase 5 |
 | `event_record.data`, `event_type` | Columns for the old and new status | Status changes are the only kind of event so far; plain columns are easier to query |
 | `scope` column on `status_mapping` and `classification_rule` | `organisation_id` and `project_id`, both empty for the whole portfolio | Real foreign keys; a check allows at most one. Built in phase 6 |
 | `classification_rule` matching a project field | Issue type and labels only | The synchronisation reads only the Status field. Can be added when a team needs it |
+| `health_rule.scope` and `thresholds` | `organisation_id` (empty for the portfolio) and the stale-age settings | Ages were already settings per organisation, so the rule holds only a weight and whether it counts. Built in phase 7 |
 | `status_period.is_bulk_change` | Computed with the metrics | Depends on other cards and a setting, so storing it would need a rebuild after every change |
 | GitHubAppInstallations, GitHubConnections | `is_connected` on the organisation; `installation_id` stays empty until a GitHub App is used | One token for all organisations |
 | SavedViews, DashboardLayouts, UserPreferences | `saved_view` with `kind` | All are personal, named content |

@@ -26,6 +26,7 @@ public interface IPortfolioDb : IAsyncDisposable
     DbSet<ProjectSnapshot> ProjectSnapshots { get; }
     DbSet<StatusMapping> StatusMappings { get; }
     DbSet<ClassificationRule> ClassificationRules { get; }
+    DbSet<HealthRule> HealthRules { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Runs the work in a transaction that only one caller at a time can hold for the same name.</summary>
     Task<T> ExclusiveAsync<T>(string name, Func<Task<T>> work, CancellationToken ct);

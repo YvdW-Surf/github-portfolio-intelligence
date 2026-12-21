@@ -245,6 +245,63 @@ namespace Portfolio.Infrastructure.Migrations
                     b.ToTable("event_record", (string)null);
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.HealthRule", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<long>("ChangedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("Indicator")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("indicator");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<long?>("OrganisationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("organisation_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<int>("Weight")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight");
+
+                    b.HasKey("Id")
+                        .HasName("pk_health_rule");
+
+                    b.HasIndex("ChangedBy")
+                        .HasDatabaseName("ix_health_rule_changed_by");
+
+                    b.HasIndex("OrganisationId", "Role", "Indicator")
+                        .IsUnique()
+                        .HasDatabaseName("ix_health_rule_organisation_id_role_indicator");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganisationId", "Role", "Indicator"), false);
+
+                    b.ToTable("health_rule", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_health_rule_weight", "weight BETWEEN 0 AND 100");
+                        });
+                });
+
             modelBuilder.Entity("Portfolio.Domain.Organisation", b =>
                 {
                     b.Property<long>("Id")
@@ -731,6 +788,14 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("role");
 
+                    b.Property<DateTimeOffset?>("RoleSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("role_set_at");
+
+                    b.Property<long?>("RoleSetBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("role_set_by");
+
                     b.Property<int>("TagCount")
                         .HasColumnType("integer")
                         .HasColumnName("tag_count");
@@ -745,6 +810,10 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("url");
 
+                    b.Property<DateTimeOffset?>("WorkflowsReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("workflows_read_at");
+
                     b.HasKey("Id")
                         .HasName("pk_repository");
 
@@ -754,6 +823,9 @@ namespace Portfolio.Infrastructure.Migrations
 
                     b.HasIndex("OrganisationId")
                         .HasDatabaseName("ix_repository_organisation_id");
+
+                    b.HasIndex("RoleSetBy")
+                        .HasDatabaseName("ix_repository_role_set_by");
 
                     b.ToTable("repository", (string)null);
                 });
@@ -1340,6 +1412,21 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasConstraintName("fk_event_record_work_item_work_item_id");
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.HealthRule", b =>
+                {
+                    b.HasOne("Portfolio.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedBy")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_health_rule_app_user_changed_by");
+
+                    b.HasOne("Portfolio.Domain.Organisation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .HasConstraintName("fk_health_rule_organisation_organisation_id");
+                });
+
             modelBuilder.Entity("Portfolio.Domain.OrganisationAccess", b =>
                 {
                     b.HasOne("Portfolio.Domain.Organisation", null)
@@ -1438,6 +1525,11 @@ namespace Portfolio.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_repository_organisation_organisation_id");
+
+                    b.HasOne("Portfolio.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RoleSetBy")
+                        .HasConstraintName("fk_repository_app_user_role_set_by");
                 });
 
             modelBuilder.Entity("Portfolio.Domain.RepositorySnapshot", b =>

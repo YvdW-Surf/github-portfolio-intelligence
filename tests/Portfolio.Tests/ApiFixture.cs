@@ -26,12 +26,18 @@ namespace Portfolio.Tests;
 /// <summary>One PostgreSQL server for the whole run. Every application gets its own database.</summary>
 public sealed class PostgresServer : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    // Every test class runs its own application with its own connection pool, many at the same time.
+    // The standard limit of 100 connections ran out on the smaller build machines of GitHub.
+    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine").WithCommand("-c", "max_connections=500").Build();
     public async ValueTask InitializeAsync() => await container.StartAsync();
     public ValueTask DisposeAsync() => container.DisposeAsync();
     public string NewDatabase()
     {
-        var connection = new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = $"test_{Guid.NewGuid():N}" };
+        var connection = new NpgsqlConnectionStringBuilder(container.GetConnectionString()) {
+            Database = $"test_{Guid.NewGuid():N}",
+            // A finished test should not hold its connections for the standard five minutes.
+            MaxPoolSize = 20, ConnectionIdleLifetime = 5, ConnectionPruningInterval = 1,
+        };
         // When the tests run in a container themselves. The proxy of Docker Desktop drops connections when many tests start at once.
         if (Environment.GetEnvironmentVariable("TEST_DATABASE_DIRECT") == "1") (connection.Host, connection.Port) = (container.IpAddress, 5432);
         return connection.ConnectionString;
