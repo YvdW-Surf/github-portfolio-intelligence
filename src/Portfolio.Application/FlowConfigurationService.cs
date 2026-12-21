@@ -42,8 +42,8 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
             && (organisationId == null || p.OrganisationId == organisationId) && (projectId == null || p.Id == projectId));
         var onBoards = await projects.SelectMany(p => p.Statuses).Select(s => new { s.Name, s.IsCurrent }).ToListAsync(ct);
         var cards = db.BoardItems(scope).Where(i => projects.Any(p => p.Id == i.ProjectId));
-        var current = await cards.Where(i => i.CurrentStatus != null).GroupBy(i => i.CurrentStatus!).Select(g => new { Name = g.Key, Count = g.Count() }).ToListAsync(ct);
-        var inHistory = await (from x in db.StatusPeriods.AsNoTracking() join i in cards on x.ProjectItemId equals i.Id where x.Status != null select x.Status!).Distinct().ToListAsync(ct);
+        var current = await cards.Where(i => i.CurrentStatus != null && i.CurrentStatus.Trim() != "").GroupBy(i => i.CurrentStatus!).Select(g => new { Name = g.Key, Count = g.Count() }).ToListAsync(ct);
+        var inHistory = await (from x in db.StatusPeriods.AsNoTracking() join i in cards on x.ProjectItemId equals i.Id where x.Status != null && x.Status.Trim() != "" select x.Status!).Distinct().ToListAsync(ct);
         var mappings = new MappingSet(await db.StatusMappings.AsNoTracking().ToListAsync(ct));
         var own = await db.StatusMappings.AsNoTracking().Where(m => m.ProjectId == projectId && (projectId != null || m.OrganisationId == organisationId)).ToDictionaryAsync(m => m.StatusKey, ct);
 

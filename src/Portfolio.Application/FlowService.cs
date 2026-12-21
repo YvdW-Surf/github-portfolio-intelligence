@@ -61,7 +61,7 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
             [.. issue.Cards.OrderByDescending(c => c.IsOpen).ThenBy(c => titles[c.ProjectId]).Select(c => new CardHistoryView(c.ProjectId, titles[c.ProjectId], c.IsOpen,
                 [.. c.Periods.OrderBy(p => p.StartedAt ?? DateTimeOffset.MinValue).Select(p =>
                 {
-                    var mapping = p.Status is null ? null : set.Resolve(c.ProjectId, c.OrganisationId, p.Status)?.Mapping;
+                    var mapping = StatusKeys.Name(p.Status) is { } status ? set.Resolve(c.ProjectId, c.OrganisationId, status)?.Mapping : null;
                     return new PeriodView(p.Status, mapping?.Category, mapping?.Activity, p.StartedAt, p.EndedAt, p.StartIsKnown, p.Quality);
                 })]))]);
     }

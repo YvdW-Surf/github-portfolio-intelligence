@@ -79,6 +79,8 @@ Time is measured in calendar days, including weekends. Dates are stored in UTC a
 
 Project figures therefore do not add up to the portfolio figure. The interface explains this.
 
+**No status:** GitHub reports a card without a status as an empty name. That is stored as no status, not as a status that needs a mapping: a time without a status is simply not in any category.
+
 **Pull requests and drafts** are left out of flow metrics, because a pull request is usually part of an issue (decided on 2026-12-21). 585 pull requests are on boards now.
 
 ## 5. Data quality

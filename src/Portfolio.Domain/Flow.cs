@@ -52,6 +52,12 @@ public static class StatusKeys
     /// Status history holds names only, and names change. "Done", "✅ Done" and " done " therefore share one key:
     /// lower case, without leading symbols or emoji, with single spaces.
     /// </summary>
+    /// <summary>
+    /// GitHub reports a card without a status as an empty name in its status history. That is no status, not a status
+    /// called "": it cannot be mapped, so it would leave every item that ever had it out of the figures.
+    /// </summary>
+    public static string? Name(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
+
     public static string Of(string name)
     {
         var start = 0;

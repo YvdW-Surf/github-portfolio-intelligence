@@ -40,6 +40,18 @@ public class FlowMetricsTests
     private static ItemFlow Evaluate(FlowIssue issue, FlowRules? rules = null) => FlowMetrics.Evaluate(issue, Resolve, rules ?? FlowRules.None, Options);
 
     [Fact]
+    public void A_card_without_a_status_counts_and_is_not_an_unmapped_status()
+    {
+        // GitHub reports "no status" as an empty name: a card added without a status, and one whose status was cleared on the way.
+        var item = Evaluate(Issue(Card(("", 0), ("In progress", 2), (" ", 4), ("In progress", 5), ("Done", 9))));
+        Assert.Empty(item.UnmappedStatuses);
+        Assert.True(item.IsUsable);
+        Assert.Equal((true, 7.0), (item.IsDone, item.CycleDays));
+        Assert.Null(StatusKeys.Name(""));
+        Assert.Equal("Done", StatusKeys.Name("Done"));
+    }
+
+    [Fact]
     public void Ageing_work_is_older_than_85_percent_of_completed_items_and_the_trend_has_no_median_below_five()
     {
         // 20 items completed in one week after 1 to 20 days in progress, and one later after 3 days: the 85th percentile of the 21 is 17 days.

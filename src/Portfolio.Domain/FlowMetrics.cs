@@ -189,8 +189,8 @@ public static class FlowMetrics
     private static CardFlow EvaluateCard(FlowCard card, Func<FlowCard, string, Mapping?> resolve, DateTimeOffset now)
     {
         var periods = card.Periods.OrderBy(p => p.StartedAt ?? DateTimeOffset.MinValue).ThenBy(p => p.EndedAt ?? DateTimeOffset.MaxValue)
-            .Select(p => new MappedPeriod(p, p.Status is null ? null : resolve(card, p.Status))).ToList();
-        var unmapped = periods.Where(p => p.Period.Status is not null && p.Mapping is null).Select(p => p.Period.Status!).Distinct().ToList();
+            .Select(p => new MappedPeriod(p, StatusKeys.Name(p.Status) is { } status ? resolve(card, status) : null)).ToList();
+        var unmapped = periods.Where(p => StatusKeys.Name(p.Period.Status) is not null && p.Mapping is null).Select(p => p.Period.Status!).Distinct().ToList();
         var last = periods.Count > 0 && periods[^1].Period.EndedAt is null ? periods[^1] : null;
 
         // The last stretch of DONE periods that lasts until now; completion is where it began.
@@ -217,7 +217,7 @@ public static class FlowMetrics
     public static HashSet<(long Project, DateTimeOffset Moment)> BulkChanges(IEnumerable<FlowIssue> issues, int size)
     {
         var result = new HashSet<(long, DateTimeOffset)>();
-        var entries = issues.SelectMany(i => i.Cards).SelectMany(c => c.Periods.Where(p => p.StartIsKnown && p.StartedAt is not null && p.Status is not null)
+        var entries = issues.SelectMany(i => i.Cards).SelectMany(c => c.Periods.Where(p => p.StartIsKnown && p.StartedAt is not null && StatusKeys.Name(p.Status) is not null)
             .Select(p => (c.ProjectId, Key: StatusKeys.Of(p.Status!), Moment: p.StartedAt!.Value)));
         foreach (var group in entries.GroupBy(e => (e.ProjectId, e.Key)))
         {
