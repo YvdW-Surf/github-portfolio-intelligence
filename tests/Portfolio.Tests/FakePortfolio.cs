@@ -46,6 +46,8 @@ public sealed class FakePortfolio : HttpMessageHandler
         public bool Private;
         public string[] Statuses = ["To do", "Done"];
         public List<Repo> Linked = [];
+        /// <summary>What GitHub reports as the total, when it differs from the list it returns.</summary>
+        public int? LinkedTotal;
         public List<Card> Cards = [];
     }
 
@@ -68,6 +70,7 @@ public sealed class FakePortfolio : HttpMessageHandler
         var repo = Repos.Single(r => r.Full == $"{parts[2]}/{parts[3]}");
         if (Failing.Contains($"{repo.Full} workflows")) return new(HttpStatusCode.Forbidden) { Content = JsonContent.Create(new { message = "Resource not accessible" }) };
         if (parts.Length == 6) return Json(new { workflows = repo.Workflows.Select(w => new { id = w.Id, name = w.Name, path = w.Path, html_url = "https://github.test/w", state = "active" }) });
+        if (Failing.Contains($"{repo.Full} runs")) return new(HttpStatusCode.Forbidden) { Content = JsonContent.Create(new { message = "Resource not accessible" }) };
         var id = long.Parse(parts[6]);
         return Json(new
         {
@@ -108,7 +111,7 @@ public sealed class FakePortfolio : HttpMessageHandler
                     projectsV2 = Page(Boards.Where(b => b.Owner == owner).Select(b => (object)new
                     {
                         id = b.Id, number = b.Number, title = b.Title, shortDescription = (string?)null, url = "https://github.test/p", @public = !b.Private, closed = false, updatedAt = Day,
-                        repositories = new { totalCount = b.Linked.Count, nodes = b.Linked.Select(r => new { id = r.Id }) }, field = new { options = b.Statuses.Select(s => new { name = s }) },
+                        repositories = new { totalCount = b.LinkedTotal ?? b.Linked.Count, nodes = b.Linked.Select(r => new { id = r.Id }) }, field = new { options = b.Statuses.Select(s => new { name = s }) },
                     })),
                 },
             });

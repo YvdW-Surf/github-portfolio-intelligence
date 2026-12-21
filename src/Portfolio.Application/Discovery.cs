@@ -38,7 +38,8 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
         }
         await using (var db = databases.Create())
         {
-            await db.RecalculateRelationshipsAsync(ct);
+            // Under the same lock as decisions, so that a decision cannot insert the same row at the same moment.
+            await db.ExclusiveAsync(RelationshipService.Lock, async () => { await db.RecalculateRelationshipsAsync(ct); return 0; }, ct);
             foreach (var o in await db.Organisations.Where(o => o.IsConnected).ToListAsync(ct))
                 if (organisations.Any(x => x.Id == o.Id) && !run.Troubled.Contains(o.Id)) o.LastSuccessfulSync = run.StartedAt;
             await db.SaveChangesAsync(ct);
@@ -81,11 +82,12 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
         var releases = Read("releases", data.Releases > 0, () => gitHub.ReleasesAsync(name, ct));
         var workflows = await Read("workflows", true, () => gitHub.WorkflowsAsync(name, ct));
         var runs = new Dictionary<long, IReadOnlyList<WorkflowRunData>>();
+        var unread = new HashSet<long>();
         // Runs of archived repositories are left out on purpose: they cannot change any more.
         if (workflows is not null && !data.IsArchived && data.DefaultBranch is { } branch)
             foreach (var (id, list) in await Task.WhenAll(workflows.Items.Where(w => w.IsActive).Select(async w => (w.GitHubId, await ReadAsync(run, organisation.Id, data.IsPrivate, $"{name}: runs of {w.Name}",
                 async () => new Listing<WorkflowRunData>(await gitHub.RunsAsync(name, w.GitHubId, branch, ct), []), ct)))))
-                if (list is not null) runs[id] = list.Items;
+                if (list is not null) runs[id] = list.Items; else unread.Add(id);
         await Task.WhenAll(issues, pullRequests, releases);
 
         return async () =>
@@ -104,7 +106,7 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
                     .ExecuteUpdateAsync(s => s.SetProperty(w => w.MissingSince, run.StartedAt), ct);
             }
             if (await releases is { } r) await StoreReleasesAsync(db, run, repositoryId, r, ct);
-            if (workflows is not null) await StoreWorkflowsAsync(db, run, repositoryId, workflows, runs, ct);
+            if (workflows is not null) await StoreWorkflowsAsync(db, run, repositoryId, workflows, runs, unread, ct);
             await db.SaveChangesAsync(ct);
         };
     }
@@ -120,16 +122,18 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
         if (listing.IsComplete) foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
     }
 
-    private async Task StoreWorkflowsAsync(IPortfolioDb db, Run run, long repositoryId, Listing<WorkflowData> listing, Dictionary<long, IReadOnlyList<WorkflowRunData>> runs, CancellationToken ct)
+    private async Task StoreWorkflowsAsync(IPortfolioDb db, Run run, long repositoryId, Listing<WorkflowData> listing, Dictionary<long, IReadOnlyList<WorkflowRunData>> runs, HashSet<long> unread, CancellationToken ct)
     {
         var known = await db.Workflows.Where(x => x.RepositoryId == repositoryId).ToDictionaryAsync(x => x.GitHubId, ct);
         var stored = new List<(Workflow Workflow, WorkflowData Data)>();
         foreach (var d in listing.Items)
         {
-            if (!known.Remove(d.GitHubId, out var w)) db.Workflows.Add(w = new Workflow { GitHubId = d.GitHubId, RepositoryId = repositoryId });
+            if (!known.Remove(d.GitHubId, out var w)) db.Workflows.Add(w = new Workflow { GitHubId = d.GitHubId, RepositoryId = repositoryId, State = CiState.Unknown });
             (w.Name, w.Path, w.Url, w.IsActive, w.MissingSince) = (d.Name, d.Path, d.Url, d.IsActive, null);
             w.IsGitHubManaged = d.Path.StartsWith("dynamic/", StringComparison.Ordinal);
-            w.State = runs.TryGetValue(d.GitHubId, out var latest) ? Ci.OfWorkflow([.. latest.Select(r => (r.Status, r.Conclusion))]) : CiState.Unknown;
+            // Runs that could not be read leave the last known state alone, like every other failed read.
+            if (runs.TryGetValue(d.GitHubId, out var latest)) w.State = Ci.OfWorkflow([.. latest.Select(r => (r.Status, r.Conclusion))]);
+            else if (!unread.Contains(d.GitHubId)) w.State = CiState.Unknown;
             stored.Add((w, d));
         }
         if (listing.IsComplete) foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
@@ -206,9 +210,12 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
     {
         var linked = data.LinkedRepositories.ToArray();
         var ids = await db.Repositories.Where(r => linked.Contains(r.GitHubId)).Select(r => r.Id).ToListAsync(ct);
-        if (ids.Count < data.LinkedTotal) await ReportAsync(run, organisation.Id, data.IsPrivate, subject, $"{data.LinkedTotal - ids.Count} linked repositories are outside the connected organisations or not readable.", ct, troubles: false);
+        if (ids.Count < linked.Length) await ReportAsync(run, organisation.Id, data.IsPrivate, subject, $"{linked.Length - ids.Count} linked repositories are outside the connected organisations or not readable.", ct, troubles: false);
+        // GitHub returns at most 100 linked repositories. Without the full list, a missing link proves nothing.
+        var complete = linked.Length >= data.LinkedTotal;
+        if (!complete) await ReportAsync(run, organisation.Id, data.IsPrivate, subject, $"Only {linked.Length} of {data.LinkedTotal} linked repositories could be read; links are kept, not removed.", ct, troubles: false);
         var known = await db.ProjectRepositories.Where(x => x.ProjectId == projectId).ToListAsync(ct);
-        foreach (var x in known) x.IsLinked = ids.Contains(x.RepositoryId);
+        foreach (var x in known) x.IsLinked = ids.Contains(x.RepositoryId) || (!complete && x.IsLinked);
         foreach (var id in ids.Except(known.Select(x => x.RepositoryId))) db.ProjectRepositories.Add(new ProjectRepository { ProjectId = projectId, RepositoryId = id, IsLinked = true });
     }
 
