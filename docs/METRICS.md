@@ -55,7 +55,8 @@ Time is measured in calendar days, including weekends. Dates are stored in UTC a
 - **Percentiles** (85th and 95th) appear from 20 items. Below 5 items, only the individual items are shown.
 - **Return to TO DO:** the clock keeps running from the first WIP entry.
 - **Work type** comes from the GitHub issue type, then a project field, then labels.
-- **Blocked** means a blocked status, a configured label, a configured field or a manual mark. GitHub's "blocked by" relation can be added as a rule. Inactivity alone never means blocked.
+- **Blocked** means a blocked status or a configured label. A configured field, a manual mark and GitHub's "blocked by" relation can be added later. Inactivity alone never means blocked.
+- **Flow efficiency of an issue on several boards** is left out and named, because active time on different boards cannot be combined.
 - **Flow efficiency is always marked as estimated.** A card in "In progress" does not prove that someone is working on it.
 
 ## 4. Items on several boards

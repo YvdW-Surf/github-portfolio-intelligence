@@ -1,0 +1,323 @@
+import { Alert, Anchor, Badge, Button, Card, Group, NativeSelect, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { IconChartLine, IconCircle, IconCircleCheck, IconCircleHalf2, IconCircleMinus, IconQuestionMark, IconSettings, type Icon } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { client, unwrap, useChange, useProjects, type FlowActivity, type FlowMetric, type LeftOut, type Mapping, type MetricQuality, type StatusCategory, type WeekCount } from '../api';
+import { Empty, ErrorMessage, Loaded, Page, formatDate, number, plural } from '../ui';
+
+const days = (value: number | null | undefined) => (value === null || value === undefined ? '–' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} days`);
+const percent = (share: number | null | undefined) => (share === null || share === undefined ? '–' : `${Math.round(share * 100)}%`);
+
+export const categoryLabels: Record<StatusCategory, [label: string, icon: Icon, color: string]> = {
+  ToDo: ['To do', IconCircle, 'var(--flow-todo)'],
+  Wip: ['In progress', IconCircleHalf2, 'var(--flow-wip)'],
+  Done: ['Done', IconCircleCheck, 'var(--flow-done)'],
+  Excluded: ['Excluded', IconCircleMinus, 'var(--flow-todo)'],
+};
+const activityLabels: Record<FlowActivity, string> = { Active: 'active', Waiting: 'waiting', Blocked: 'blocked' };
+const qualityLabels: Record<MetricQuality, string> = {
+  GitHubHistory: 'From GitHub history', Observed: 'Partly observed between syncs', Estimated: 'Estimated', Incomplete: 'Incomplete: coverage below 70%', Unavailable: 'No usable items',
+};
+const leftOutLabels: Record<LeftOut, string> = {
+  Unmapped: 'A status has no mapping', Excluded: 'Excluded', NeverInWip: 'Never in a WIP status', UnknownStart: 'Already in WIP when first seen',
+  UnknownCompletion: 'Already done when first seen', UnreliableCreation: 'Creation date was imported', NoActivity: 'Part of the time has no activity', SeveralBoards: 'On several boards',
+};
+
+function CategoryLabel({ mapping }: { mapping: Mapping | null }) {
+  if (!mapping?.category) return <Group gap={6} wrap="nowrap" c="var(--state-warning)"><IconQuestionMark size={16} aria-hidden /><Text size="sm" c="var(--state-warning)">Not mapped</Text></Group>;
+  const [label, CategoryIcon, color] = categoryLabels[mapping.category];
+  return <Group gap={6} wrap="nowrap" c={color}><CategoryIcon size={16} aria-hidden /><Text size="sm" c={color}>{label}{mapping.activity ? `, ${activityLabels[mapping.activity]}` : ''}</Text></Group>;
+}
+
+/** Organisation, project and period come from the address, so a view can be shared. */
+function useFlowFilters() {
+  const [params, setParams] = useSearchParams();
+  const get = (name: string) => params.get(name) ?? '';
+  const set = (name: string, value: string) => setParams((old) => {
+    const next = new URLSearchParams(old);
+    if (value) next.set(name, value); else next.delete(name);
+    if (name === 'organisation') next.delete('project');
+    return next;
+  }, { replace: true });
+  const query = { organisation: Number(get('organisation')) || undefined, project: Number(get('project')) || undefined, from: get('from') || undefined, to: get('to') || undefined };
+  const keep = ['organisation', 'project', 'from', 'to'].filter((k) => get(k)).map((k) => `${k}=${encodeURIComponent(get(k))}`).join('&');
+  return { get, set, query, keep };
+}
+
+function FlowFilterBar({ filters }: { filters: ReturnType<typeof useFlowFilters> }) {
+  const organisations = useQuery({ queryKey: ['organisations'], queryFn: () => unwrap(client.GET('/api/organisations')) });
+  const projects = useProjects();
+  const login = organisations.data?.find((o) => String(o.id) === filters.get('organisation'))?.login;
+  const choices = (projects.data ?? []).filter((p) => !login || p.organisation === login).sort((a, b) => a.title.localeCompare(b.title));
+  return (
+    <Group align="flex-end">
+      <NativeSelect label="Organisation" value={filters.get('organisation')} onChange={(e) => filters.set('organisation', e.currentTarget.value)}
+        data={[{ value: '', label: 'All organisations' }, ...(organisations.data ?? []).map((o) => ({ value: String(o.id), label: o.login }))]} />
+      <NativeSelect label="Project" value={filters.get('project')} onChange={(e) => filters.set('project', e.currentTarget.value)}
+        data={[{ value: '', label: 'All projects' }, ...choices.map((p) => ({ value: String(p.id), label: p.title }))]} />
+      <TextInput label="From" type="date" value={filters.get('from')} onChange={(e) => filters.set('from', e.currentTarget.value)} />
+      <TextInput label="To" type="date" value={filters.get('to')} onChange={(e) => filters.set('to', e.currentTarget.value)} />
+    </Group>
+  );
+}
+
+function Figure({ label, value, detail, to }: { label: string; value: string; detail?: ReactNode; to: string }) {
+  return (
+    <Card withBorder component={Link} to={to}>
+      <Text size="sm" c="dimmed">{label}</Text>
+      <Text size="xl" fw={700}>{value}</Text>
+      {detail && <Text size="xs" c="dimmed" component="div">{detail}</Text>}
+    </Card>
+  );
+}
+
+/** Bars per week with a value on hover and a table for screen readers. One series, so no legend; bulk changes are hatched and named below. */
+function WeekChart({ title, weeks, color, unit, bulk }: { title: string; weeks: WeekCount[]; color: string; unit: string; bulk?: boolean }) {
+  const [shown, setShown] = useState<WeekCount | null>(null);
+  const max = Math.max(1, ...weeks.map((w) => w.count));
+  const width = 640, height = 160, gap = 2, bar = Math.max(4, (width - gap * weeks.length) / Math.max(1, weeks.length));
+  const id = title.replace(/\W/g, '');
+  const hasBulk = bulk && weeks.some((w) => w.inBulk > 0);
+  return (
+    <Card withBorder component="section" aria-labelledby={`${id}-title`}>
+      <Title order={2} size="h4" id={`${id}-title`}>{title}</Title>
+      <Text size="sm" c="dimmed" mb="xs" aria-live="polite">{shown ? `Week of ${formatDate(shown.week)}: ${plural(shown.count, unit)}${shown.inBulk ? `, of which ${number(shown.inBulk)} in a bulk change` : ''}` : 'Point at a bar for its value.'}</Text>
+      <svg viewBox={`0 0 ${width} ${height + 18}`} width="100%" role="img" aria-label={`${title}, per week`} onMouseLeave={() => setShown(null)}>
+        <defs>
+          <pattern id={`${id}-hatch`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" fill={color} /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--mantine-color-body)" strokeWidth="2" />
+          </pattern>
+        </defs>
+        <line x1="0" x2={width} y1={height} y2={height} stroke="var(--mantine-color-default-border)" />
+        {weeks.map((w, i) => {
+          const x = i * (bar + gap), h = (w.count / max) * (height - 8), b = (w.inBulk / max) * (height - 8);
+          return (
+            <g key={w.week} onMouseEnter={() => setShown(w)} onFocus={() => setShown(w)} tabIndex={0} aria-label={`Week of ${w.week}: ${w.count}`}>
+              <rect x={x} y={0} width={bar} height={height} fill="transparent" />
+              {h > 0 && <rect x={x} y={height - h} width={bar} height={h - b} rx={2} fill={color} />}
+              {b > 0 && <rect x={x} y={height - b} width={bar} height={b} fill={`url(#${id}-hatch)`} />}
+              {(i === 0 || i === weeks.length - 1 || i % 4 === 0) && <text x={x + bar / 2} y={height + 14} textAnchor="middle" fontSize="11" fill="var(--mantine-color-dimmed)">{w.week.slice(5)}</text>}
+            </g>
+          );
+        })}
+      </svg>
+      {hasBulk && <Text size="xs" c="dimmed">Hatched: completed in a bulk change, when many cards moved to one status at once. The dates are as recorded.</Text>}
+      <details><summary><Text span size="sm">Show as table</Text></summary>
+        <Table><Table.Thead><Table.Tr><Table.Th>Week of</Table.Th><Table.Th ta="right">{unit}s</Table.Th>{bulk && <Table.Th ta="right">In bulk change</Table.Th>}</Table.Tr></Table.Thead>
+          <Table.Tbody>{weeks.map((w) => <Table.Tr key={w.week}><Table.Td>{formatDate(w.week)}</Table.Td><Table.Td ta="right">{number(w.count)}</Table.Td>{bulk && <Table.Td ta="right">{number(w.inBulk)}</Table.Td>}</Table.Tr>)}</Table.Tbody>
+        </Table>
+      </details>
+    </Card>
+  );
+}
+
+export function FlowPage({ canEdit }: { canEdit: boolean }) {
+  const filters = useFlowFilters();
+  const query = useQuery({ queryKey: ['data', 'flow', filters.query], queryFn: () => unwrap(client.GET('/api/flow', { params: { query: filters.query } })) });
+  const items = (metric: FlowMetric) => `/flow/items?metric=${metric}${filters.keep ? `&${filters.keep}` : ''}`;
+  return (
+    <Page title="Flow analytics" description="How work moves through the boards. Every figure opens the items behind it, including those left out and why. Teams are compared by their boards, never per person.">
+      <FlowFilterBar filters={filters} />
+      <Loaded query={query}>
+        {({ report: r, from, to, isProjectLevel }) => (
+          <>
+            <Text size="sm" c="dimmed">{formatDate(from)} to {formatDate(to)}. {isProjectLevel ? 'This board on its own.' : 'Each issue counts once, also when it is on several boards; it is completed when it is done on every open board.'}</Text>
+            {r.unmapped > 0 && (
+              <Alert color="yellow" title={`${plural(r.unmapped, 'item')} left out: a status has no meaning yet`}>
+                Statuses without a mapping: {Object.entries(r.unmappedStatuses).map(([name, count]) => `${name} (${number(count)})`).join(', ')}.{' '}
+                <Anchor component={Link} to={items('Unmapped')}>See the items</Anchor>
+                {canEdit && <>{' · '}<Anchor component={Link} to="/configuration">Map the statuses</Anchor></>}
+              </Alert>
+            )}
+            <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }}>
+              <Figure label="Completed" value={number(r.completed)} to={items('Completed')} detail="Entered a done status and stayed there" />
+              <Figure label="Median cycle time" value={days(r.cycleTime.median)} to={items('CycleTime')}
+                detail={<>{r.cycleTime.median === null && r.cycleTime.count > 0 ? `Fewer than 5 items: see the list. ` : ''}From {percent(r.cycleCoverage.share)} of items · {qualityLabels[r.cycleQuality]}{r.cycleTime.p85 !== null ? ` · 85%: ${days(r.cycleTime.p85)}` : ''}{r.cycleTime.average !== null ? ` · average ${days(r.cycleTime.average)}` : ''}</>} />
+              <Figure label="In progress" value={number(r.inProgress)} to={items('InProgress')} detail={r.age.median !== null ? `Median age ${days(r.age.median)}` : 'Open items in a WIP status'} />
+              <Figure label="Blocked" value={number(r.blocked)} to={items('Blocked')} detail={`${days(r.blockedDays)} blocked in total`} />
+              <Figure label="Median lead time" value={days(r.leadTime.median)} to={items('LeadTime')} detail={`From creation · from ${percent(r.leadCoverage.share)} of items · ${qualityLabels[r.leadQuality]}`} />
+              <Figure label="Flow efficiency" value={percent(r.flowEfficiency)} to={items('FlowEfficiency')} detail={`Estimated: a card in an active status does not prove someone works on it · from ${percent(r.efficiencyCoverage.share)} of items`} />
+            </SimpleGrid>
+            {r.completed === 0 && r.inProgress === 0 && r.unmapped === 0 && <Empty icon={IconChartLine} title="No flow in this selection">Choose a longer period, or another organisation or project.</Empty>}
+            <SimpleGrid cols={{ base: 1, md: 2 }}>
+              <WeekChart title="Completed per week" weeks={r.throughput} color="var(--chart-done)" unit="item" bulk />
+              <WeekChart title="Work in progress at the end of each week" weeks={r.wipPerWeek} color="var(--chart-wip)" unit="item" />
+            </SimpleGrid>
+            <Card withBorder component="section" aria-labelledby="types-title">
+              <Title order={2} size="h4" id="types-title">Completed work by type</Title>
+              <Text size="sm" c="dimmed" mb="sm">From the GitHub issue type, then the rules under Configuration.</Text>
+              {Object.keys(r.workTypes).length === 0 ? <Text size="sm">Nothing completed in this period.</Text> : (
+                <Table>
+                  <Table.Thead><Table.Tr><Table.Th>Type</Table.Th><Table.Th ta="right">Items</Table.Th><Table.Th ta="right">Share</Table.Th></Table.Tr></Table.Thead>
+                  <Table.Tbody>{Object.entries(r.workTypes).map(([type, count]) => <Table.Tr key={type}><Table.Td>{type}</Table.Td><Table.Td ta="right">{number(count)}</Table.Td><Table.Td ta="right">{percent(count / r.completed)}</Table.Td></Table.Tr>)}</Table.Tbody>
+                </Table>
+              )}
+            </Card>
+          </>
+        )}
+      </Loaded>
+    </Page>
+  );
+}
+
+const metricTitles: Record<FlowMetric, string> = {
+  Completed: 'Completed items', CycleTime: 'Cycle time', LeadTime: 'Lead time', InProgress: 'Items in progress', Blocked: 'Blocked items',
+  Unmapped: 'Items with an unmapped status', Excluded: 'Excluded items', FlowEfficiency: 'Flow efficiency',
+};
+
+export function FlowItemsPage() {
+  const filters = useFlowFilters();
+  const metric = (filters.get('metric') || 'Completed') as FlowMetric;
+  const query = useQuery({ queryKey: ['data', 'flow-items', metric, filters.query], queryFn: () => unwrap(client.GET('/api/flow/items', { params: { query: { metric, ...filters.query } } })) });
+  return (
+    <Page title={metricTitles[metric] ?? 'Items'} description="The items behind the figure, with the same filters. Items that are left out are listed last, with the reason.">
+      <Anchor component={Link} to={`/flow${filters.keep ? `?${filters.keep}` : ''}`}>Back to flow analytics</Anchor>
+      <Loaded query={query}>
+        {(rows) => rows.length === 0 ? <Empty icon={IconChartLine} title="No items">Nothing matches this figure and these filters.</Empty> : (
+          <Table.ScrollContainer minWidth={760}>
+            <Table striped>
+              <Table.Thead><Table.Tr><Table.Th>Item</Table.Th><Table.Th>Status</Table.Th><Table.Th>Type</Table.Th><Table.Th>Completed</Table.Th><Table.Th ta="right">Cycle</Table.Th><Table.Th ta="right">Lead</Table.Th><Table.Th ta="right">Age</Table.Th><Table.Th>Counts</Table.Th></Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {rows.map((i) => (
+                  <Table.Tr key={i.workItemId}>
+                    <Table.Td>{i.url ? <Anchor href={i.url} target="_blank" rel="noreferrer">{i.title}</Anchor> : i.title}<Text size="xs" c="dimmed">{i.repository}</Text></Table.Td>
+                    <Table.Td>{i.status ?? '–'}{i.isBlocked && <Badge ml={6} size="sm" color="red" variant="light">Blocked</Badge>}</Table.Td>
+                    <Table.Td>{i.workType}</Table.Td>
+                    <Table.Td>{i.completedAt ? formatDate(i.completedAt) : '–'}{i.completedInBulk && <Text size="xs" c="dimmed">bulk change</Text>}</Table.Td>
+                    <Table.Td ta="right">{days(i.cycleDays)}</Table.Td>
+                    <Table.Td ta="right">{days(i.leadDays)}</Table.Td>
+                    <Table.Td ta="right">{i.ageDays === null ? '–' : `${i.ageIsMinimum ? 'at least ' : ''}${days(i.ageDays)}`}</Table.Td>
+                    <Table.Td>{i.leftOut ? <Text size="sm" c="var(--state-warning)">Left out: {leftOutLabels[i.leftOut]}{i.unmappedStatuses.length > 0 ? ` (${i.unmappedStatuses.join(', ')})` : ''}</Text> : <Text size="sm">Yes{i.quality !== 'GitHubHistory' ? ` · ${i.quality === 'Observed' ? 'observed' : 'estimated'}` : ''}</Text>}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+        )}
+      </Loaded>
+    </Page>
+  );
+}
+
+type Choice = `${StatusCategory}|${FlowActivity | ''}` | '' | 'reset';
+const choices: { value: Choice; label: string }[] = [
+  { value: '', label: 'No change' }, { value: 'ToDo|', label: 'To do' }, { value: 'Wip|Active', label: 'In progress, active' }, { value: 'Wip|Waiting', label: 'In progress, waiting' },
+  { value: 'Wip|Blocked', label: 'In progress, blocked' }, { value: 'Done|', label: 'Done' }, { value: 'Excluded|', label: 'Excluded' },
+];
+const toChoice = (m: Mapping): Choice => `${m.category}|${m.activity ?? ''}` as Choice;
+const fromChoice = (c: Choice) => (c === 'reset' ? { category: null, activity: null } : { category: c.split('|')[0] as StatusCategory, activity: (c.split('|')[1] || null) as FlowActivity | null });
+
+/** Status mapping and rules. The page address holds the level, so a link can point to one project's mapping. */
+export function ConfigurationPage() {
+  const [params, setParams] = useSearchParams();
+  const level = params.get('level') ?? '';
+  const [kind, id] = level.split(':');
+  const organisationId = kind === 'organisation' ? Number(id) : undefined;
+  const projectId = kind === 'project' ? Number(id) : undefined;
+  const organisations = useQuery({ queryKey: ['organisations'], queryFn: () => unwrap(client.GET('/api/organisations')) });
+  const projects = useProjects();
+  const statuses = useQuery({ queryKey: ['data', 'statuses', level], queryFn: () => unwrap(client.GET('/api/statuses', { params: { query: { organisationId, projectId } } })) });
+  const [changes, setChanges] = useState<Record<string, Choice>>({});
+  const body = () => ({ organisationId: organisationId ?? null, projectId: projectId ?? null, changes: Object.entries(changes).filter(([, c]) => c).map(([statusKey, c]) => ({ statusKey, ...fromChoice(c) })) });
+  const preview = useChange(() => unwrap(client.POST('/api/statuses/preview', { body: body() })));
+  const save = useChange(() => unwrap(client.PUT('/api/statuses', { body: body() })), 'data');
+  const pending = Object.values(changes).filter(Boolean).length;
+  const choose = (key: string, value: Choice) => { setChanges((old) => ({ ...old, [key]: value })); preview.reset(); };
+  const levels = [{ value: '', label: 'All organisations (administrators)' }, ...(organisations.data ?? []).map((o) => ({ value: `organisation:${o.id}`, label: `Organisation: ${o.login}` })),
+    ...(projects.data ?? []).map((p) => ({ value: `project:${p.id}`, label: `Project: ${p.title} (${p.organisation})` }))];
+  return (
+    <Page title="Configuration" description="What each board status means for the flow figures, and rules for work types and blocked work. A project uses its own mapping, then its organisation's, then the one for all organisations. Suggestions have no effect until you accept them.">
+      <NativeSelect label="Level" maw={480} value={level} data={levels} onChange={(e) => { setParams({ level: e.currentTarget.value }, { replace: true }); setChanges({}); preview.reset(); }} />
+      <Loaded query={statuses}>
+        {(view) => (
+          <Card withBorder component="section" aria-labelledby="statuses-title">
+            <Title order={2} size="h4" id="statuses-title">Status mapping: {view.title}</Title>
+            {view.needsDecision > 0 && <Alert color="yellow" mt="xs">{plural(view.needsDecision, 'status needs', 'statuses need')} a decision. Items with such a status are left out of the flow figures.</Alert>}
+            {!view.canEdit && <Text size="sm" c="dimmed" mt="xs">Only administrators change the mapping for all organisations, because it also applies to organisations others cannot see. Choose an organisation or project instead.</Text>}
+            <Table.ScrollContainer minWidth={720} mt="sm">
+              <Table>
+                <Table.Thead><Table.Tr><Table.Th>Status</Table.Th><Table.Th ta="right">Cards now</Table.Th><Table.Th>Applies now</Table.Th><Table.Th>Suggestion</Table.Th>{view.canEdit && <Table.Th>Change</Table.Th>}</Table.Tr></Table.Thead>
+                <Table.Tbody>
+                  {view.statuses.map((s) => {
+                    const applies = s.own ?? s.inherited;
+                    return (
+                      <Table.Tr key={s.key}>
+                        <Table.Td>{s.names.join(' / ')}{!s.isOnBoard && <Text size="xs" c="dimmed">Only in history</Text>}</Table.Td>
+                        <Table.Td ta="right">{number(s.items)}</Table.Td>
+                        <Table.Td><CategoryLabel mapping={applies} />{s.own ? <Text size="xs" c="dimmed">Set on this level</Text> : s.inheritedFrom && <Text size="xs" c="dimmed">From {s.inheritedFrom === 'Portfolio' ? 'all organisations' : 'the organisation'}</Text>}</Table.Td>
+                        <Table.Td>{s.suggestion ? <Group gap="xs" wrap="nowrap"><CategoryLabel mapping={s.suggestion} />{view.canEdit && (!applies || toChoice(applies) !== toChoice(s.suggestion)) && <Button size="compact-xs" variant="default" onClick={() => choose(s.key, toChoice(s.suggestion!))}>Accept</Button>}</Group> : '–'}</Table.Td>
+                        {view.canEdit && (
+                          <Table.Td>
+                            <NativeSelect aria-label={`Meaning of ${s.names[0]}`} size="xs" value={changes[s.key] ?? ''} onChange={(e) => choose(s.key, e.currentTarget.value as Choice)}
+                              data={[...choices, ...(s.own ? [{ value: 'reset' as Choice, label: 'Use the inherited mapping' }] : [])]} />
+                          </Table.Td>
+                        )}
+                      </Table.Tr>
+                    );
+                  })}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+            {view.canEdit && pending > 0 && (
+              <Stack mt="md" gap="xs">
+                {preview.data && (
+                  <Text size="sm" role="status">Effect over the last twelve weeks: completed {number(preview.data.before.completed)} → {number(preview.data.after.completed)}, median cycle time {days(preview.data.before.medianCycleDays)} → {days(preview.data.after.medianCycleDays)}, coverage {percent(preview.data.before.cycleCoverage)} → {percent(preview.data.after.cycleCoverage)}, unmapped items {number(preview.data.before.unmapped)} → {number(preview.data.after.unmapped)}.</Text>
+                )}
+                {(preview.error ?? save.error) && <ErrorMessage error={(preview.error ?? save.error)!} />}
+                <Group>
+                  <Button variant="default" onClick={() => { setChanges({}); preview.reset(); }}>Cancel</Button>
+                  <Button variant="default" loading={preview.isPending} onClick={() => preview.mutate(undefined)}>Show the effect</Button>
+                  <Button loading={save.isPending} onClick={() => save.mutate(undefined, { onSuccess: () => { setChanges({}); preview.reset(); } })}>Save {plural(pending, 'change')}</Button>
+                </Group>
+              </Stack>
+            )}
+          </Card>
+        )}
+      </Loaded>
+      <RulesSection organisationId={organisationId} projectId={projectId} />
+    </Page>
+  );
+}
+
+function RulesSection({ organisationId, projectId }: { organisationId?: number; projectId?: number }) {
+  const rules = useQuery({ queryKey: ['data', 'rules'], queryFn: () => unwrap(client.GET('/api/rules')) });
+  const [form, setForm] = useState({ purpose: 'WorkType', matchOn: 'Label', matchValue: '', result: '', priority: '10' });
+  const add = useChange(() => unwrap(client.POST('/api/rules', { body: {
+    organisationId: organisationId ?? null, projectId: projectId ?? null, purpose: form.purpose as 'WorkType' | 'Blocked', matchOn: form.matchOn as 'Label' | 'IssueType',
+    matchValue: form.matchValue, result: form.purpose === 'WorkType' ? form.result : null, priority: Number(form.priority) || 0 } })), 'data');
+  const remove = useChange((id: number) => unwrap(client.DELETE('/api/rules/{id}', { params: { path: { id } } })), 'data');
+  const here = (rules.data ?? []).filter((r) => (r.projectId ?? undefined) === projectId && (projectId !== undefined || (r.organisationId ?? undefined) === organisationId));
+  return (
+    <Card withBorder component="section" aria-labelledby="rules-title">
+      <Title order={2} size="h4" id="rules-title"><Group gap="xs"><IconSettings size={18} aria-hidden />Rules on this level</Group></Title>
+      <Text size="sm" c="dimmed" mb="sm">Work type: the GitHub issue type wins; otherwise the first matching rule by priority. Blocked: an open item with a matching label counts as blocked, as does a blocked status.</Text>
+      <Loaded query={rules}>
+        {() => here.length === 0 ? <Text size="sm">No rules on this level.</Text> : (
+          <Table>
+            <Table.Thead><Table.Tr><Table.Th>Purpose</Table.Th><Table.Th>When</Table.Th><Table.Th>Result</Table.Th><Table.Th ta="right">Priority</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+            <Table.Tbody>{here.map((r) => (
+              <Table.Tr key={r.id}>
+                <Table.Td>{r.purpose === 'WorkType' ? 'Work type' : 'Blocked'}</Table.Td>
+                <Table.Td>{r.matchOn === 'Label' ? 'Label' : 'Issue type'} is “{r.matchValue}”</Table.Td>
+                <Table.Td>{r.result ?? 'Blocked'}</Table.Td>
+                <Table.Td ta="right">{r.priority}</Table.Td>
+                <Table.Td ta="right"><Button size="compact-xs" variant="subtle" color="red" loading={remove.isPending && remove.variables === r.id} onClick={() => remove.mutate(r.id)} aria-label={`Remove rule for ${r.matchValue}`}>Remove</Button></Table.Td>
+              </Table.Tr>
+            ))}</Table.Tbody>
+          </Table>
+        )}
+      </Loaded>
+      <Group align="flex-end" mt="md">
+        <NativeSelect label="Purpose" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.currentTarget.value })} data={[{ value: 'WorkType', label: 'Work type' }, { value: 'Blocked', label: 'Blocked' }]} />
+        <NativeSelect label="Match on" value={form.matchOn} onChange={(e) => setForm({ ...form, matchOn: e.currentTarget.value })} data={[{ value: 'Label', label: 'Label' }, { value: 'IssueType', label: 'Issue type' }]} />
+        <TextInput label="Value" value={form.matchValue} onChange={(e) => setForm({ ...form, matchValue: e.currentTarget.value })} />
+        {form.purpose === 'WorkType' && <TextInput label="Work type" value={form.result} onChange={(e) => setForm({ ...form, result: e.currentTarget.value })} />}
+        <TextInput label="Priority" type="number" w={90} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.currentTarget.value })} />
+        <Button loading={add.isPending} onClick={() => add.mutate(undefined, { onSuccess: () => setForm({ ...form, matchValue: '', result: '' }) })}>Add rule</Button>
+      </Group>
+      {add.error && <ErrorMessage error={add.error} />}
+      {remove.error && <ErrorMessage error={remove.error} />}
+    </Card>
+  );
+}

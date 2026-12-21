@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status on 2026-12-21: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is complete. Phase 5 is built and waits for approval; it has not run on real data yet.
+Status on 2026-12-21: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is complete. Phase 5 is complete. Phase 6 is built and waits for approval.
 
 Evidence is in the [discovery report](PHASE1_DISCOVERY_REPORT.md). The design is in [architecture](ARCHITECTURE.md), [database](DATABASE.md), [metrics](METRICS.md) and [user interface](USER_INTERFACE.md).
 
@@ -72,11 +72,20 @@ State: built and tested against a fake GitHub. Not yet run on real data, so the 
 | 5.4 | Weekly full check and missing items | A failed request never marks items as missing |
 | 5.5 | Snapshots and freshness display | One per day, also after a repeated sync |
 
-### Phases 6 to 10
+### Phase 6: metrics
+
+State: built and tested with fixed examples and through the API. Not yet compared with the Phase 2 test on real data, because the statuses still have to be mapped; the Phase 2 figures used the earlier proposed completion rule, so cycle times will be longer.
+
+- Status mapping on three levels, with suggestions that have no effect until accepted, and the effect on completed items, cycle time, coverage and unmapped items before saving. Only administrators change the level of the whole portfolio, because it also applies to organisations an editor may not see.
+- Work types from the GitHub issue type, then label or issue type rules by priority. Blocked from a blocked status or a label rule.
+- Throughput, cycle time, lead time, WIP, work item age, flow distribution, blocked work and flow efficiency, calculated on request. Each shows its coverage and data quality, and opens the items behind it with the reason an item is left out.
+- Bulk changes are marked in the weekly chart; dates are not altered.
+- Left for later: blocked by a project field or a manual mark (the synchronisation reads only the Status field), and flow efficiency for issues on several boards, which is left out and named.
+
+### Phases 7 to 10
 
 | Phase | Items | Done when | Depends on |
 |---|---|---|---|
-| 6. Metrics | Mapping with three levels and effect preview; work types; blocked rules; eight metrics; coverage | All cases in [METRICS.md](METRICS.md#7-test-cases) pass; result matches the Phase 2 test | Decisions 1, 2 and 4 |
 | 7. Repository health | Repository roles, staleness, releases, CI, explained score | Every score shows its calculation | Phase 4 |
 | 8. Dashboards | All pages, filters, saved views, movable widgets | Every figure opens its items; portfolio page under one second | Phases 6 and 7 |
 | 9. Finalisation | CSV export, security review, remaining guides, backup and restore | Restore tested; exports follow filters and access | Phase 8 |

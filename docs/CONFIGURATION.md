@@ -25,11 +25,15 @@ Administrators change these under **Settings**. They apply at once and are recor
 | Stale repository: critical | 7 months | yes |
 | Reporting time zone | Europe/Amsterdam | |
 | Daily synchronisation time | 06:00 | |
+| Leave out issues closed as not planned | true | Closed as "not planned" or "duplicate" counts as excluded in flow figures |
+| Bulk change size | 10 | Cards moved to one status on a project within ten minutes that are marked as a bulk change |
 
 An organisation uses its own value, then the global value, then the default. **Restore** removes a value, so the inherited one applies again.
 
 Which organisations are read, and whether they count in portfolio totals, is set on the **Organisations** page.
 
-The daily synchronisation time and the time zone are used from phase 5: the time zone also decides which day a snapshot belongs to. The other settings take effect with reporting in phase 6 and repository health in phase 7.
+The time zone decides which day a snapshot belongs to and where weeks begin in flow figures. The stale-repository thresholds take effect with repository health in phase 7.
+
+What each board status means, and rules for work types and blocked work, are set by Editors on the **Configuration** page. See [METRICS.md](METRICS.md).
 
 `Sync__Automatic=false` in the environment switches off runs at startup and every day. Only the test stack uses it.

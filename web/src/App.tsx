@@ -2,7 +2,7 @@ import { ActionIcon, Alert, AppShell, Badge, Box, Burger, Button, Card, Center, 
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBrandGithub, IconBuilding, IconChartLine, IconClipboardList, IconDeviceDesktop, IconFolders, IconGitFork, IconHistory, IconLayoutDashboard,
-  IconLogout, IconMoon, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
+  IconAdjustments, IconLogout, IconMoon, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -10,6 +10,7 @@ import { Link, Navigate, Route, Routes, useLocation, useSearchParams } from 'rea
 import { client, unwrap, useSession, type Session } from './api';
 import { SyncBar } from './SyncBar';
 import { AuditPage } from './pages/AuditPage';
+import { ConfigurationPage, FlowItemsPage, FlowPage } from './pages/FlowPages';
 import { PortfolioPage, ProjectsPage, RelationshipsPage, ReportPage, RepositoriesPage } from './pages/DataPages';
 import { OrganisationsPage } from './pages/OrganisationsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -22,10 +23,13 @@ const main = [
   { path: '/', label: 'Portfolio', icon: IconLayoutDashboard, page: () => <PortfolioPage /> },
   { path: '/projects', label: 'Projects', icon: IconFolders, page: () => <ProjectsPage /> },
   { path: '/repositories', label: 'Repositories', icon: IconGitFork, page: () => <RepositoriesPage /> },
-  { path: '/flow', label: 'Flow analytics', icon: IconChartLine, page: () => <FlowPage /> },
+  { path: '/flow', label: 'Flow analytics', icon: IconChartLine, page: (canEdit: boolean) => <FlowPage canEdit={canEdit} /> },
   { path: '/relationships', label: 'Relationships', icon: IconTopologyStar3, page: (canEdit: boolean) => <RelationshipsPage canEdit={canEdit} /> },
   { path: '/report', label: 'Discovery report', icon: IconClipboardList, page: () => <ReportPage /> },
 ];
+/** Pages without a menu entry: reached from a figure. */
+const hidden = [{ path: '/flow/items', label: 'Flow analytics', icon: IconChartLine, page: () => <FlowItemsPage /> }];
+const editing = [{ path: '/configuration', label: 'Configuration', icon: IconAdjustments, page: () => <ConfigurationPage /> }];
 const administration = [
   { path: '/admin/users', label: 'Users', icon: IconUsers, page: <UsersPage /> },
   { path: '/admin/organisations', label: 'Organisations', icon: IconBuilding, page: <OrganisationsPage /> },
@@ -85,13 +89,14 @@ function Frame({ user }: { user: SignedIn }) {
       </AppShell.Header>
       <AppShell.Navbar p="xs" aria-label="Main">
         {main.map(link)}
+        {canEdit && editing.map(link)}
         {isAdministrator && <><Text size="xs" c="dimmed" fw={600} mt="md" mb={4} px="sm">Administration</Text>{administration.map(link)}</>}
       </AppShell.Navbar>
       <AppShell.Main>
         <Box maw={1200} mx="auto">
           <SyncBar canStart={canEdit} />
           <Routes>
-            {main.map((m) => <Route key={m.path} path={m.path} element={<WithAccess {...m} isAdministrator={isAdministrator}>{m.page(canEdit)}</WithAccess>} />)}
+            {[...main, ...hidden, ...(canEdit ? editing : [])].map((m) => <Route key={m.path} path={m.path} element={<WithAccess {...m} isAdministrator={isAdministrator}>{m.page(canEdit)}</WithAccess>} />)}
             {isAdministrator && administration.map((a) => <Route key={a.path} path={a.path} element={a.page} />)}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -118,10 +123,6 @@ function WithAccess({ label, icon, isAdministrator, children }: { label: string;
       </Loaded>
     </Page>
   );
-}
-
-function FlowPage() {
-  return <Page title="Flow analytics" description="Compare organisations, projects and periods."><Empty icon={IconChartLine} title="Not available yet">Flow figures need the status history of cards (phase 5) and the meaning of each status (phase 6).</Empty></Page>;
 }
 
 const themes = [['light', 'Light', IconSun], ['dark', 'Dark', IconMoon], ['auto', 'Same as device', IconDeviceDesktop]] as const;

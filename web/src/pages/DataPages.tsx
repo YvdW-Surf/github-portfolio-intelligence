@@ -45,10 +45,32 @@ function Figure({ label, value, to }: { label: string; value: number; to: string
   );
 }
 
+const days = (value: number | null) => (value === null ? '–' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} days`);
+
+/** The key flow figures; the flow analytics page explains them. */
+function FlowFigures() {
+  const flow = useQuery({ queryKey: ['data', 'flow', {}], queryFn: () => unwrap(client.GET('/api/flow')) });
+  if (!flow.data) return flow.error ? <ErrorMessage error={flow.error} retry={() => void flow.refetch()} /> : null;
+  const r = flow.data.report;
+  const coverage = r.cycleCoverage.share === null || r.cycleCoverage.share === undefined ? '' : `, from ${Math.round(r.cycleCoverage.share * 100)}% of items`;
+  return (
+    <>
+      {r.unmapped > 0 && <Alert color="yellow">{plural(r.unmapped, 'item')} left out of the flow figures because a status has no meaning yet. <Link to="/flow">See flow analytics</Link></Alert>}
+      <SimpleGrid cols={{ base: 2, md: 4 }}>
+        <Card withBorder component={Link} to="/flow/items?metric=InProgress"><Text size="sm" c="dimmed">In progress</Text><Text size="xl" fw={700}>{number(r.inProgress)}</Text></Card>
+        <Card withBorder component={Link} to="/flow/items?metric=Completed"><Text size="sm" c="dimmed">Completed, 12 weeks</Text><Text size="xl" fw={700}>{number(r.completed)}</Text></Card>
+        <Card withBorder component={Link} to="/flow/items?metric=CycleTime"><Text size="sm" c="dimmed">Median cycle time</Text><Text size="xl" fw={700}>{days(r.cycleTime.median)}</Text><Text size="xs" c="dimmed">{r.cycleQuality === 'Incomplete' ? 'Incomplete' : ''}{coverage}</Text></Card>
+        <Card withBorder component={Link} to="/flow/items?metric=Blocked"><Text size="sm" c="dimmed">Blocked</Text><Text size="xl" fw={700}>{number(r.blocked)}</Text></Card>
+      </SimpleGrid>
+    </>
+  );
+}
+
 export function PortfolioPage() {
   const query = useQuery({ queryKey: ['data', 'overview'], queryFn: () => unwrap(client.GET('/api/overview')) });
   return (
-    <Page title="Portfolio" description="What exists across your organisations and how the automated checks are doing. Flow figures follow in phase 6.">
+    <Page title="Portfolio" description="How work flows across your organisations over the last twelve weeks, what exists, and how the automated checks are doing.">
+      <FlowFigures />
       <Loaded query={query}>
         {(o) => {
           const { organisations, forks, archived, missing } = o.notCounted;
