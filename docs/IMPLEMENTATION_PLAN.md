@@ -8,10 +8,10 @@ Evidence is in the [discovery report](PHASE1_DISCOVERY_REPORT.md). The design is
 
 | # | Decision | Recommendation | Needed before |
 |---|---|---|---|
-| 1 | When is work completed? | The earlier of closing the issue and moving it to DONE | Phase 6 |
-| 2 | Is "Delivered" done? | Ask the teams; suggest DONE until then, because 93% are closed | Phase 6 |
+| 1 | When is work completed? | **Decided 2026-12-21:** when it enters a DONE status and stays there. Closing the issue alone does not count | Phase 6 |
+| 2 | Is "Delivered" done? | **Decided 2026-12-21:** no, it is WIP (waiting). A project can map it otherwise | Phase 6 |
 | 3 | Who sees private data? | Administrators grant it per user and organisation | Phase 3 |
-| 4 | Do pull requests count as work items? | No, only issues; can be changed per project | Phase 6 |
+| 4 | Do pull requests count as work items? | **Decided 2026-12-21:** no, only issues | Phase 6 |
 | 5 | Are forks and `testing-hyarchie` part of the figures? | Built: forks are left out of totals. An administrator can do the same for an organisation | Phase 4 |
 | 6 | Where will the application run? | Undecided; determines the login address and HTTPS | Phase 3 sign-in |
 | 7 | Add the `Tiqr` organisation? | Later, if its work belongs to the portfolio | Phase 4 |
