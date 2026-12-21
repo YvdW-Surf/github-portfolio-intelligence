@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status on 2026-12-21: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is complete. Phase 5 is complete. Phase 6 is built and waits for approval.
+Status on 2026-12-21: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is complete. Phase 5 is complete. Phase 6 is complete. Phase 7 is built and waits for approval.
 
 Evidence is in the [discovery report](PHASE1_DISCOVERY_REPORT.md). The design is in [architecture](ARCHITECTURE.md), [database](DATABASE.md), [metrics](METRICS.md) and [user interface](USER_INTERFACE.md).
 
@@ -83,11 +83,20 @@ State: built and tested with fixed examples and through the API. Not yet compare
 - A period starts in 2000 or later and lasts at most five years, so that one request cannot count every item for thousands of weeks.
 - Left for later: blocked by a project field or a manual mark (the synchronisation reads only the Status field), and flow efficiency for issues on several boards, which is left out and named.
 
-### Phases 7 to 10
+### Phase 7: repository health
+
+State: built and tested with fixed examples, through the API and in the browser. Not yet run on real data.
+
+- An explained score for every code, fork and infrastructure repository, from the weights in [METRICS.md](METRICS.md#6-repository-health). Unknown data is left out and marks the score incomplete.
+- The score opens into its calculation: each indicator, its result, the reason and the points.
+- Editors set the role of a repository; the synchronisation keeps a role set by hand.
+- Weights per role for all organisations or per organisation, with the same access rules as status mapping, recorded in the audit log.
+- The Portfolio page shows active repositories by health band, each opening the list behind it.
+
+### Phases 8 to 10
 
 | Phase | Items | Done when | Depends on |
 |---|---|---|---|
-| 7. Repository health | Repository roles, staleness, releases, CI, explained score | Every score shows its calculation | Phase 4 |
 | 8. Dashboards | All pages, filters, saved views, movable widgets | Every figure opens its items; portfolio page under one second | Phases 6 and 7 |
 | 9. Finalisation | CSV export, security review, remaining guides, backup and restore | Restore tested; exports follow filters and access | Phase 8 |
 | 10. Acceptance | Full test on real data | Acceptance report approved | Token with access to all organisations |

@@ -260,6 +260,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repository-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repositories/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setRepositoryRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repository-health/weights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHealthWeights"];
+        put: operations["setHealthWeight"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -548,6 +596,37 @@ export interface components {
             login: string;
         };
         /** @enum {unknown} */
+        HealthIndicator: "RecentCommit" | "CiPassing" | "RecentSuccessfulRun" | "RelatedToProject" | "ReleaseAvailable";
+        HealthLine: {
+            indicator: components["schemas"]["HealthIndicator"];
+            /** Format: int32 */
+            weight: number;
+            result: components["schemas"]["IndicatorResult"];
+            /** Format: double */
+            points: null | number;
+            explanation: string;
+        };
+        HealthRulesView: {
+            /** Format: int64 */
+            organisationId: null | number;
+            title: string;
+            canEdit: boolean;
+            weights: components["schemas"]["HealthWeightRow"][];
+        };
+        HealthWeightRow: {
+            role: components["schemas"]["RepositoryRole"];
+            indicator: components["schemas"]["HealthIndicator"];
+            own: null | components["schemas"]["IndicatorWeight"];
+            inherited: components["schemas"]["IndicatorWeight"];
+        };
+        /** @enum {unknown} */
+        IndicatorResult: "Met" | "Partly" | "NotMet" | "Unknown" | "Off" | "NotApplicable";
+        IndicatorWeight: {
+            /** Format: int32 */
+            weight: number;
+            isEnabled: boolean;
+        };
+        /** @enum {unknown} */
         LeftOut: "Unmapped" | "Excluded" | "NeverInWip" | "UnknownStart" | "UnknownCompletion" | "UnreliableCreation" | "NoActivity" | "SeveralBoards" | null;
         Mapping: {
             category: components["schemas"]["StatusCategory"];
@@ -693,8 +772,27 @@ export interface components {
             /** Format: int32 */
             missing: number;
         };
+        RepositoryHealthView: {
+            /** Format: int64 */
+            repositoryId: number;
+            role: components["schemas"]["RepositoryRole"];
+            roleSetByHand: boolean;
+            /** Format: int32 */
+            score: null | number;
+            isIncomplete: boolean;
+            noScore: null | string;
+            /** Format: double */
+            earned: number;
+            /** Format: int32 */
+            possible: number;
+            /** Format: int32 */
+            warningMonths: number;
+            /** Format: int32 */
+            criticalMonths: number;
+            lines: components["schemas"]["HealthLine"][];
+        };
         /** @enum {unknown} */
-        RepositoryRole: "Code" | "Planning" | "Fork";
+        RepositoryRole: "Code" | "Planning" | "Fork" | "Infrastructure";
         RepositoryView: {
             /** Format: int64 */
             id: number;
@@ -766,6 +864,18 @@ export interface components {
         };
         SetAccess: {
             access: components["schemas"]["AccessGrant"][];
+        };
+        SetHealthWeight: {
+            /** Format: int64 */
+            organisationId: null | number;
+            role: components["schemas"]["RepositoryRole"];
+            indicator: components["schemas"]["HealthIndicator"];
+            /** Format: int32 */
+            weight: null | number;
+            isEnabled: null | boolean;
+        };
+        SetRepositoryRole: {
+            role: null | components["schemas"]["RepositoryRole"];
         };
         SetSetting: {
             value: null | string;
@@ -1309,6 +1419,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RuleView"][];
+                };
+            };
+        };
+    };
+    listHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryHealthView"][];
+                };
+            };
+        };
+    };
+    setRepositoryRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRepositoryRole"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryHealthView"];
+                };
+            };
+        };
+    };
+    listHealthWeights: {
+        parameters: {
+            query?: {
+                organisationId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthRulesView"];
+                };
+            };
+        };
+    };
+    setHealthWeight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetHealthWeight"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthRulesView"];
                 };
             };
         };

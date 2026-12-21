@@ -79,7 +79,7 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
             (r.CreatedAt, r.LastCommitAt, r.LastHumanCommitAt) = (d.CreatedAt, d.LastCommitAt, d.LastHumanCommitAt);
             (r.OpenIssues, r.OpenPullRequests, r.TagCount, r.LatestTag) = (d.OpenIssues, d.OpenPullRequests, d.Tags, d.LatestTag);
             if (!r.Topics.SequenceEqual(d.Topics)) r.Topics = [.. d.Topics];
-            r.Role = Repository.SuggestRole(d.IsFork, d.IsEmpty, d.PrimaryLanguage, d.TotalIssues);
+            if (r.RoleSetBy is null) r.Role = Repository.SuggestRole(d.IsFork, d.IsEmpty, d.PrimaryLanguage, d.TotalIssues);
             r.MissingSince = null;
         }
         if (listing.IsComplete) foreach (var gone in known.Values.Where(r => !ids.Contains(r.GitHubId))) gone.MissingSince ??= run.StartedAt;

@@ -27,7 +27,7 @@ flowchart LR
 | Flow analytics | Compare organisations, projects, periods and work types | Everyone |
 | Relationships | Table first, graph as an option | Everyone; editing for Editors |
 | Discovery report | What was found, what could not be read, and messages of the latest synchronisation | Everyone |
-| Configuration | Statuses, work types and blocked rules per level; health follows in phase 7 | Editors |
+| Configuration | Statuses, work types, blocked rules and health weights per level | Editors |
 | Administration | Organisations, users, sync, audit log | Administrators |
 
 On every page: filters, data freshness, Sync Now (for Editors) and theme.

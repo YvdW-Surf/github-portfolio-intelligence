@@ -564,6 +564,128 @@
         }
       }
     },
+    "/api/repository-health": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listHealth",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RepositoryHealthView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/repositories/{id}/role": {
+      "put": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "setRepositoryRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRepositoryRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryHealthView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/repository-health/weights": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listHealthWeights",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthRulesView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "setHealthWeight",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetHealthWeight"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthRulesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings": {
       "get": {
         "tags": [
@@ -1450,6 +1572,133 @@
           }
         }
       },
+      "HealthIndicator": {
+        "enum": [
+          "RecentCommit",
+          "CiPassing",
+          "RecentSuccessfulRun",
+          "RelatedToProject",
+          "ReleaseAvailable"
+        ]
+      },
+      "HealthLine": {
+        "required": [
+          "indicator",
+          "weight",
+          "result",
+          "points",
+          "explanation"
+        ],
+        "type": "object",
+        "properties": {
+          "indicator": {
+            "$ref": "#/components/schemas/HealthIndicator"
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "result": {
+            "$ref": "#/components/schemas/IndicatorResult"
+          },
+          "points": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        }
+      },
+      "HealthRulesView": {
+        "required": [
+          "organisationId",
+          "title",
+          "canEdit",
+          "weights"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "weights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthWeightRow"
+            }
+          }
+        }
+      },
+      "HealthWeightRow": {
+        "required": [
+          "role",
+          "indicator",
+          "own",
+          "inherited"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/RepositoryRole"
+          },
+          "indicator": {
+            "$ref": "#/components/schemas/HealthIndicator"
+          },
+          "own": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IndicatorWeight"
+              }
+            ]
+          },
+          "inherited": {
+            "$ref": "#/components/schemas/IndicatorWeight"
+          }
+        }
+      },
+      "IndicatorResult": {
+        "enum": [
+          "Met",
+          "Partly",
+          "NotMet",
+          "Unknown",
+          "Off",
+          "NotApplicable"
+        ]
+      },
+      "IndicatorWeight": {
+        "required": [
+          "weight",
+          "isEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "weight": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "LeftOut": {
         "enum": [
           "Unmapped",
@@ -1932,11 +2181,78 @@
           }
         }
       },
+      "RepositoryHealthView": {
+        "required": [
+          "repositoryId",
+          "role",
+          "roleSetByHand",
+          "score",
+          "isIncomplete",
+          "noScore",
+          "earned",
+          "possible",
+          "warningMonths",
+          "criticalMonths",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "repositoryId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RepositoryRole"
+          },
+          "roleSetByHand": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "isIncomplete": {
+            "type": "boolean"
+          },
+          "noScore": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "earned": {
+            "type": "number",
+            "format": "double"
+          },
+          "possible": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warningMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "criticalMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthLine"
+            }
+          }
+        }
+      },
       "RepositoryRole": {
         "enum": [
           "Code",
           "Planning",
-          "Fork"
+          "Fork",
+          "Infrastructure"
         ]
       },
       "RepositoryView": {
@@ -2227,6 +2543,62 @@
             "items": {
               "$ref": "#/components/schemas/AccessGrant"
             }
+          }
+        }
+      },
+      "SetHealthWeight": {
+        "required": [
+          "organisationId",
+          "role",
+          "indicator",
+          "weight",
+          "isEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RepositoryRole"
+          },
+          "indicator": {
+            "$ref": "#/components/schemas/HealthIndicator"
+          },
+          "weight": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "isEnabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "SetRepositoryRole": {
+        "required": [
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RepositoryRole"
+              }
+            ]
           }
         }
       },

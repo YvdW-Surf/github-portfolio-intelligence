@@ -22,7 +22,7 @@ type SignedIn = NonNullable<Session['user']>;
 const main = [
   { path: '/', label: 'Portfolio', icon: IconLayoutDashboard, page: () => <PortfolioPage /> },
   { path: '/projects', label: 'Projects', icon: IconFolders, page: () => <ProjectsPage /> },
-  { path: '/repositories', label: 'Repositories', icon: IconGitFork, page: () => <RepositoriesPage /> },
+  { path: '/repositories', label: 'Repositories', icon: IconGitFork, page: (canEdit: boolean) => <RepositoriesPage canEdit={canEdit} /> },
   { path: '/flow', label: 'Flow analytics', icon: IconChartLine, page: (canEdit: boolean) => <FlowPage canEdit={canEdit} /> },
   { path: '/relationships', label: 'Relationships', icon: IconTopologyStar3, page: (canEdit: boolean) => <RelationshipsPage canEdit={canEdit} /> },
   { path: '/report', label: 'Discovery report', icon: IconClipboardList, page: () => <ReportPage /> },

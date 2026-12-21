@@ -28,6 +28,7 @@ public class PortfolioDb(DbContextOptions<PortfolioDb> options) : DbContext(opti
     public DbSet<ProjectSnapshot> ProjectSnapshots => Set<ProjectSnapshot>();
     public DbSet<StatusMapping> StatusMappings => Set<StatusMapping>();
     public DbSet<ClassificationRule> ClassificationRules => Set<ClassificationRule>();
+    public DbSet<HealthRule> HealthRules => Set<HealthRule>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {

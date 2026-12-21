@@ -18,6 +18,10 @@ export type LeftOut = NonNullable<Schemas['LeftOut']>;
 export type Mapping = Schemas['Mapping'];
 export type MetricQuality = Schemas['MetricQuality'];
 export type WeekCount = Schemas['WeekCount'];
+export type RepositoryHealth = Schemas['RepositoryHealthView'];
+export type RepositoryRole = Schemas['RepositoryRole'];
+export type HealthIndicator = Schemas['HealthIndicator'];
+export type IndicatorResult = Schemas['IndicatorResult'];
 
 export const client = createClient<paths>({ baseUrl: window.location.origin, fetch: (request) => fetch(request) });
 

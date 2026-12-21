@@ -119,9 +119,28 @@ The score is 100 × (weights of indicators met) ÷ (weights of indicators that a
 - These weights are starting values and can be changed.
 - A commit scores full points below the warning age (5 months), half until the critical age (7 months) and none after that.
 - **Unknown is not a failure.** An indicator without data is left out, and the score is marked as incomplete.
-- Planning repositories get no score. Their activity is visible in their tickets.
+- A successful workflow run on the default branch is judged by the same ages as a commit.
+- Planning and archived repositories get no score. Planning activity is visible in its tickets.
 - GitHub-managed workflows, such as Dependabot Updates, are shown but do not count.
 - The score always opens into its calculation.
+
+**Results per indicator**
+
+| Indicator | Not met | Unknown, so left out |
+|---|---|---|
+| Recent commit | The repository is empty, or the commit is older than the critical age | The last commit could not be read |
+| Own workflows passing | No workflows of its own, no runs on the default branch, or a failing run | A run in progress, a cancelled run, or a result that could not be read |
+| Recent successful workflow | No workflows of its own, or no successful run seen | – |
+| Related to a project | No confirmed relationship with a project the reader can see | – |
+| Release available | No published release | – |
+
+**Roles.** The synchronisation suggests code, planning or fork from what GitHub shows. An Editor can choose another role, including infrastructure; the synchronisation then leaves it alone until the Editor restores the suggestion.
+
+**Weights** can be changed per role for all organisations (Administrators) or per organisation (Editors with access to its private data), like status mapping. The organisation's weight comes first, then the portfolio's, then the starting weight. The stale ages are the per-organisation settings in [CONFIGURATION.md](CONFIGURATION.md).
+
+**Bands** make a list easy to scan: healthy from 80, needs care from 50, poor below 50. Each band is shown with an icon and words, never colour alone.
+
+A score depends on what the reader can see: a relationship with a project the reader may not see does not count for them.
 
 ## 7. Test cases
 

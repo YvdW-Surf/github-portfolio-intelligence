@@ -1,7 +1,7 @@
 namespace Portfolio.Domain;
 
-/// <summary>Code unless GitHub shows otherwise. Decides later which health rules apply.</summary>
-public enum RepositoryRole { Code, Planning, Fork }
+/// <summary>Code unless GitHub shows otherwise; an Editor can set it. Decides which health indicators apply. Infrastructure is only set by hand.</summary>
+public enum RepositoryRole { Code, Planning, Fork, Infrastructure }
 
 public class Repository : IOrganisationData
 {
@@ -29,6 +29,9 @@ public class Repository : IOrganisationData
     public int TagCount { get; set; }
     public string? LatestTag { get; set; }
     public RepositoryRole Role { get; set; }
+    /// <summary>Set when an Editor chose the role. The synchronisation then leaves it alone.</summary>
+    public long? RoleSetBy { get; set; }
+    public DateTimeOffset? RoleSetAt { get; set; }
     public DateTimeOffset? MissingSince { get; set; }
     /// <summary>Checkpoint: start of the last run that read its issues without problems. Later runs read only what changed since.</summary>
     public DateTimeOffset? IssuesReadAt { get; set; }
