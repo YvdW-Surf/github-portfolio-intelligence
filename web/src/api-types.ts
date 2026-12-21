@@ -581,6 +581,8 @@ export interface components {
             latest: null | components["schemas"]["SyncRunView"];
             /** Format: date-time */
             dataFrom: null | string;
+            /** Format: int32 */
+            neverComplete: number;
         };
         UpdateOrganisation: {
             isConnected: boolean;

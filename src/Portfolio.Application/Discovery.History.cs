@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Portfolio.Domain;
 
@@ -11,7 +12,8 @@ public partial class Discovery
 
     /// <summary>
     /// Brings the status history of changed cards up to date. A card has changed when its update time differs from the one
-    /// its history was last processed for; a full run processes every card again, which also finds changes GitHub missed.
+    /// its history was last processed for, or when its status is not the one its periods end in. A full run processes every
+    /// card again, which also finds changes GitHub missed.
     /// History is read per issue or pull request. A card whose history could not be read keeps its checkpoint, so it is tried again.
     /// </summary>
     private async Task HistoryAsync(Run run, IReadOnlyList<Organisation> organisations, CancellationToken ct)
@@ -26,35 +28,85 @@ public partial class Discovery
                                      join w in db.WorkItems on i.WorkItemId equals (long?)w.Id into content
                                      from w in content.DefaultIfEmpty()
                                      where connected.Contains(p.OrganisationId) && i.MissingSince == null && p.MissingSince == null
-                                         && (run.IsFull || i.HistoryReadFor == null || i.HistoryReadFor != i.UpdatedAt)
+                                         && (run.IsFull || i.HistoryReadFor == null || i.HistoryReadFor != i.UpdatedAt
+                                             // Also when GitHub did not change the card's update time for a move: 5 of 2,283 cards in Phase 1.
+                                             || (i.CurrentStatus == null
+                                                 ? db.StatusPeriods.Any(x => x.ProjectItemId == i.Id && x.EndedAt == null)
+                                                 : !db.StatusPeriods.Any(x => x.ProjectItemId == i.Id && x.EndedAt == null && x.Status == i.CurrentStatus)))
                                      select new { i.Id, p.OrganisationId, o.Login, p.IsPrivate, WorkItem = w == null || w.Kind == WorkItemKind.Draft ? null : w.GitHubId })
                     .ToListAsync(ct)).Select(x => (x.Id, new HistoryCandidate(x.OrganisationId, x.Login, x.IsPrivate, x.WorkItem)))];
 
         // Drafts and unreadable cards have no history on GitHub. Their changes can only be observed.
         var batches = candidates.Where(c => c.Candidate.WorkItemGitHubId is null).Chunk(HistoryChunk)
-            .Select(chunk => (Read: (HistoryCandidate?)null, Items: chunk.Select(c => c.Id).ToArray(), WorkItems: Array.Empty<string>()))
-            .Concat(candidates.Where(c => c.Candidate.WorkItemGitHubId is not null).GroupBy(c => c.Candidate.WorkItemGitHubId!)
-                .Chunk(IGitHubReader.HistoryBatch)
-                .Select(chunk => (Read: (HistoryCandidate?)chunk[0].First().Candidate, Items: chunk.SelectMany(g => g.Select(c => c.Id)).ToArray(), WorkItems: chunk.Select(g => g.Key).ToArray())))
+            .Select(chunk => new HistoryBatch(null, [new(null, [.. chunk.Select(c => c.Id)])]))
+            // Per organisation and visibility, so that a problem is reported to the right people and counts against the right organisation.
+            .Concat(candidates.Where(c => c.Candidate.WorkItemGitHubId is not null)
+                .GroupBy(c => (c.Candidate.OrganisationId, c.Candidate.IsPrivate))
+                .SelectMany(scope => scope.GroupBy(c => c.Candidate.WorkItemGitHubId!).Chunk(IGitHubReader.HistoryBatch)
+                    .Select(chunk => new HistoryBatch(scope.First().Candidate, [.. chunk.Select(g => new HistoryCards(g.Key, [.. g.Select(c => c.Id)]))]))))
             .ToList();
 
         await ParallelAsync(batches, async batch =>
         {
-            Listing<StatusEventData>? history = null;
-            if (batch.Read is { } read)
-            {
-                history = await ReadAsync(run, read.OrganisationId, read.IsPrivate, $"{read.Login}: status history", () => gitHub.StatusHistoryAsync(read.Login, batch.WorkItems, ct), ct);
-                // Without the complete history, comparing with the current status would invent changes.
-                if (history is not { IsComplete: true }) return () => Task.CompletedTask;
-            }
+            var (events, cards) = batch.Read is { } read ? await ReadHistoryAsync(run, read, batch.Cards, ct) : ([], batch.Cards);
             return async () =>
             {
+                if (cards.Count == 0) return;
                 await using var db = databases.Create();
-                if (history is not null) await StoreEventsAsync(db, history.Items, ct);
+                await StoreEventsAsync(db, events, ct);
                 // Periods are replaced in one transaction, so a failure leaves the old ones and the checkpoint in place.
-                await db.ExclusiveAsync("history", () => ProcessCardsAsync(db, run, batch.Items, lastSync, ct), ct);
+                await db.ExclusiveAsync("history", () => ProcessCardsAsync(db, run, [.. cards.SelectMany(c => c.Cards)], lastSync, ct), ct);
             };
         }, ct);
+    }
+
+    private sealed record HistoryCards(string? WorkItemGitHubId, long[] Cards);
+
+    /// <param name="Read">Where the history is read, or empty for cards without history on GitHub.</param>
+    private sealed record HistoryBatch(HistoryCandidate? Read, IReadOnlyList<HistoryCards> Cards);
+
+    /// <summary>
+    /// Reads the history of several items at once. When GitHub leaves out some of them, each is read again on its own, so that
+    /// one unreadable item does not hold back the others.
+    /// </summary>
+    /// <returns>The events, and the cards whose history is complete. Without the complete history, comparing with the current status would invent changes.</returns>
+    private async Task<(IReadOnlyList<StatusEventData> Events, IReadOnlyList<HistoryCards> Cards)> ReadHistoryAsync(Run run, HistoryCandidate read, IReadOnlyList<HistoryCards> cards, CancellationToken ct)
+    {
+        var subject = $"{read.Login}: status history";
+        Task<Listing<StatusEventData>> Read(IReadOnlyList<HistoryCards> some) => gitHub.StatusHistoryAsync(read.Login, [.. some.Select(c => c.WorkItemGitHubId!)], ct);
+        var problems = new List<string>();
+        async Task<Listing<StatusEventData>?> TryRead(IReadOnlyList<HistoryCards> some)
+        {
+            try
+            {
+                var listing = await Read(some);
+                problems.AddRange(listing.Problems);
+                return listing;
+            }
+            catch (Exception e) when (e is GitHubException or JsonException or InvalidOperationException or KeyNotFoundException)
+            {
+                problems.Add(e is GitHubException ? e.Message : "GitHub answered in an unexpected form.");
+                return null;
+            }
+        }
+        var events = new List<StatusEventData>();
+        var complete = new List<HistoryCards>();
+        var together = await TryRead(cards);
+        if (together is { IsComplete: true }) (events, complete) = ([.. together.Items], [.. cards]);
+        // When the whole request failed, reading each item would most likely fail the same way.
+        else if (together is not null && cards.Count > 1)
+        {
+            problems.Clear();
+            foreach (var one in cards)
+                if (await TryRead([one]) is { IsComplete: true } listing)
+                {
+                    events.AddRange(listing.Items);
+                    complete.Add(one);
+                }
+        }
+        // Once per kind of problem, not once per item.
+        foreach (var problem in problems.Distinct()) await ReportAsync(run, read.OrganisationId, read.IsPrivate, subject, problem, ct);
+        return (events, complete);
     }
 
     /// <summary>Adds events that are not known yet. Events of boards outside the portfolio are ignored.</summary>

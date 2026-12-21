@@ -72,6 +72,39 @@ public sealed class StatusHistoryTests(PostgresServer postgres) : HistoryTest(po
     }
 
     [Fact]
+    public async Task A_move_is_found_also_when_GitHub_keeps_the_update_times()
+    {
+        var (_, board) = await ConnectAsync();
+        await SyncAsync();
+        GitHub.Asked.Clear();
+        // The board's update time changes, the card's does not.
+        board.Cards[0] = board.Cards[0] with { Status = "Done" };
+        board.Updated = DateTimeOffset.UtcNow;
+        await SyncAsync();
+        Assert.Contains("history I_1", GitHub.Asked);
+        Assert.DoesNotContain("history I_2", GitHub.Asked);
+        Assert.Equal(("Done", DataQuality.Observed), ((await PeriodsAsync("C_1"))[^1].Status, (await PeriodsAsync("C_1"))[^1].Quality));
+    }
+
+    [Fact]
+    public async Task One_unreadable_item_does_not_hold_back_the_others()
+    {
+        await ConnectAsync();
+        GitHub.History["I_1"] = [new("E1", "P_acme_1", null, "To do", Day.AddDays(-10))];
+        GitHub.Failing.Add("history I_2");
+        Assert.Equal(SyncState.CompletedWithErrors, (await SyncAsync()).State);
+        Assert.Equal(DataQuality.GitHubHistory, (await PeriodsAsync("C_1"))[0].Quality);
+        Assert.Empty(await PeriodsAsync("C_2"));
+
+        GitHub.Failing.Clear();
+        GitHub.Asked.Clear();
+        await SyncAsync();
+        Assert.Contains("history I_2", GitHub.Asked);
+        Assert.DoesNotContain("history I_1", GitHub.Asked);
+        Assert.NotEmpty(await PeriodsAsync("C_2"));
+    }
+
+    [Fact]
     public async Task Changes_without_history_are_observed_once()
     {
         var (_, board) = await ConnectAsync();
@@ -143,6 +176,20 @@ public sealed class IncrementalTests(PostgresServer postgres) : HistoryTest(post
     }
 
     [Fact]
+    public async Task A_part_that_always_fails_does_not_make_every_run_a_full_one()
+    {
+        await ConnectAsync();
+        GitHub.Failing.Add("acme/api runs");
+        var first = await SyncAsync();
+        Assert.Equal((true, SyncState.CompletedWithErrors), (first.IsFull, first.State));
+        Assert.False((await SyncAsync()).IsFull);
+        var sync = await Get<SyncView>(admin, "/api/sync");
+        Assert.Equal(((DateTimeOffset?)null, 1), (sync.DataFrom, sync.NeverComplete));
+        Assert.Null((await ReportAsync(admin)).LastSuccessfulSync);
+        Assert.NotNull((await ReportAsync(admin)).LastFullSync);
+    }
+
+    [Fact]
     public async Task One_snapshot_per_day_also_after_a_repeated_sync()
     {
         var (api, _) = await ConnectAsync();
@@ -180,5 +227,19 @@ public sealed class AutomaticRunTests(PostgresServer postgres) : HistoryTest(pos
         app.Services.GetRequiredService<ISyncSignal>().Wake();
         await Task.Delay(500, Ct);
         Assert.Equal(run.Id, (await Get<SyncView>(admin, "/api/sync")).Latest!.Id);
+    }
+
+    [Fact]
+    public async Task A_broken_schedule_does_not_stop_runs_started_by_hand()
+    {
+        await Db(d =>
+        {
+            d.Settings.Add(new Setting { Key = SettingCatalogue.DailySyncTime, Value = "not a time" });
+            d.Settings.Add(new Setting { Key = SettingCatalogue.TimeZone, Value = "Nowhere/Unknown" });
+            return d.SaveChangesAsync(Ct);
+        });
+        await ConnectAsync();
+        var run = await SyncAsync();
+        Assert.Equal((SyncKind.Manual, SyncState.Succeeded), (run.Kind, run.State));
     }
 }
