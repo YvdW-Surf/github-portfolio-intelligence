@@ -17,14 +17,20 @@ public abstract class ApiTest : IAsyncLifetime
 {
     private readonly PostgresServer postgres;
     protected readonly App app;
+    private readonly string database;
     /// <summary>Whether the application starts runs by itself. Off, so that tests decide when runs happen.</summary>
     protected virtual bool AutomaticSync => false;
 
     protected ApiTest(PostgresServer postgres)
     {
         this.postgres = postgres;
-        app = new(postgres.NewDatabase()) { AutomaticSync = AutomaticSync };
+        var connection = postgres.NewDatabase();
+        database = new Npgsql.NpgsqlConnectionStringBuilder(connection).Database!;
+        app = new(connection) { AutomaticSync = AutomaticSync };
     }
+
+    /// <summary>Runs a PostgreSQL tool, such as pg_dump, against this test's database inside the database container.</summary>
+    protected Task<string> DatabaseToolAsync(string tool, params string[] arguments) => postgres.ExecAsync([tool, "-U", "postgres", "-d", database, .. arguments]);
 
     protected App NewApp(bool verboseLogs) => new(postgres.NewDatabase()) { VerboseLogs = verboseLogs };
     protected async Task DropDatabaseAsync()
@@ -293,6 +299,8 @@ public sealed class OperationsTests(PostgresServer postgres) : ApiTest(postgres)
         Assert.Equal("Healthy", await ready.Content.ReadAsStringAsync(Ct));
         Assert.Contains("frame-ancestors 'none'", ready.Headers.GetValues("Content-Security-Policy").Single());
         Assert.Equal("Not found.", await Title(await client.GetAsync("/api/nothing", Ct)));
+        var admin = await app.AdministratorAsync();
+        Assert.Equal("no-store", (await admin.GetAsync("/api/repositories", Ct)).Headers.CacheControl!.ToString());
     }
 
     [Fact]

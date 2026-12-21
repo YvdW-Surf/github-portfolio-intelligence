@@ -31,6 +31,14 @@ public sealed class PostgresServer : IAsyncLifetime
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine").WithCommand("-c", "max_connections=500").Build();
     public async ValueTask InitializeAsync() => await container.StartAsync();
     public ValueTask DisposeAsync() => container.DisposeAsync();
+    /// <summary>Runs a command in the database container, as the backup and restore procedures do. Fails on a non-zero exit code.</summary>
+    public async Task<string> ExecAsync(params string[] command)
+    {
+        var result = await container.ExecAsync(command);
+        Assert.True(result.ExitCode == 0, $"{string.Join(' ', command)} failed: {result.Stderr}");
+        return result.Stdout;
+    }
+
     public string NewDatabase()
     {
         var connection = new NpgsqlConnectionStringBuilder(container.GetConnectionString()) {

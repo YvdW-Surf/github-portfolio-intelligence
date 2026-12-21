@@ -12,6 +12,10 @@ Run `docker compose up --wait` after changing these.
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | [OAuth app](AUTHENTICATION.md) | |
 | `PORTFOLIO_GITHUB_TOKEN` | [Token](GITHUB_TOKEN_SETUP.md) for reading organisation data | |
 | `FIRST_ADMINISTRATOR` | GitHub username of the first administrator | |
+| `BACKUP_PATH` | Folder for the [daily backups](DOCKER.md#backup). They hold private data | `./backups` |
+| `BACKUP_HOUR` | Hour of the day, from 0 to 23, after which the daily backup is made | `2` |
+| `BACKUP_KEEP_DAYS` | Days a backup is kept | `14` |
+| `TIME_ZONE` | Time zone of the backup hour and the file names | `Europe/Amsterdam` |
 
 With Docker secrets, use the internal names as file names in `/run/secrets`, for example `GitHub__ClientSecret`.
 

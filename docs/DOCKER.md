@@ -52,26 +52,32 @@ The application only accepts connections from this computer. To share it, put a 
 
 ## Backup
 
-```powershell
-docker compose exec db pg_dump -U portfolio -d portfolio -Fc -f /tmp/portfolio.dump
-```
+The `backup` service makes a backup every day after `BACKUP_HOUR`, by default 02:00. It writes `portfolio-YYYY-MM-DD.dump` to `BACKUP_PATH`, by default the `backups` folder next to `compose.yaml`. It checks that each file can be read, and removes files older than `BACKUP_KEEP_DAYS`, by default 14. See [CONFIGURATION.md](CONFIGURATION.md).
+
+Users, mappings, settings, views and snapshots cannot be collected again from GitHub, so keep copies elsewhere too. A backup can contain private data: store it like the data itself, and only where the people who may see private data can reach it.
+
+To make a backup now, for example before an update:
 
 ```powershell
-docker compose cp db:/tmp/portfolio.dump ./portfolio.dump
+docker compose exec backup sh /backup.sh now
 ```
 
-Keep the file outside this computer. It can contain private data. Users, mappings, settings and snapshots cannot be collected again from GitHub, so make a backup every day once the application is in use.
+To check that the daily backups work:
+
+```powershell
+docker compose logs backup --tail 5
+```
 
 ## Restore
 
-This replaces the current data with the backup.
+This replaces the current data with the backup. An automated test runs these same steps over a changed database and checks every table afterwards. Replace the date in the second step with the backup you want.
 
 ```powershell
 docker compose stop app
 ```
 
 ```powershell
-docker compose cp ./portfolio.dump db:/tmp/portfolio.dump
+docker compose cp ./backups/portfolio-2026-12-21.dump db:/tmp/portfolio.dump
 ```
 
 ```powershell

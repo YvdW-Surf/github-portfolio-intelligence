@@ -1,0 +1,50 @@
+# User guide
+
+For everyone who reads the figures. Editors also find here how to give statuses their meaning. Administrators set up the application with [AUTHENTICATION.md](AUTHENTICATION.md), [CONFIGURATION.md](CONFIGURATION.md) and [DOCKER.md](DOCKER.md).
+
+## What you see
+
+You see only the organisations an administrator gave you access to, and private data only where you were given that too. Totals cover only what you may see. A public card from a private repository shows as "1 private item", without title or link.
+
+The figures are as fresh as the last synchronisation, which runs every day. The time of the last successful one is at the top of the page. When a synchronisation fails, the older data stays visible and the page says so.
+
+## Where to look first
+
+The **Portfolio** page starts with **Needs attention**:
+
+| Signal | Means |
+|---|---|
+| Ageing work | In progress longer than 85% of the completed items took. Shown from 20 completed items |
+| Blocked | In a status that means blocked, or with a blocking label |
+| Failing CI | The latest run on the default branch failed |
+| Poor health | A health score below 50 |
+| Status without a meaning | Items left out of the figures until an editor maps their status |
+
+Every figure and every count is a link. It opens the items behind it, with the same filters. Items that are left out are listed with the reason, and an item opens its full history: each board, each status, and when it changed.
+
+## Reading the figures
+
+- **Completed** means the item entered a status that means *done*, on every board it is on, and stayed there. Closing the issue alone does not count. Only issues count, not pull requests.
+- **Cycle time** runs from the first time an item was in progress until it was done. The median is the main figure, because a few very long items would make an average misleading.
+- **From 62% of items** next to a figure says how many items it is based on. Items without a known start, or that skipped *in progress*, are not in it.
+- **Estimated** or **Incomplete** says how far the data can be trusted. [METRICS.md](METRICS.md) explains every rule.
+- **Health** is a score from 0 to 100. Select it to see each part of the calculation. Unknown parts are left out, and the score is marked incomplete.
+
+## Filters, views and exports
+
+- Filters are part of the page address. Copy the address to share what you see; the receiver sees only what they may see.
+- **Views** saves the page with its filters under a name. Your views are yours alone.
+- **Arrange** on the Portfolio page moves or hides widgets, for you only.
+- **Export CSV** on Projects, Repositories, Relationships and the item lists downloads the rows the page shows, with its filters. Dates are written as `2026-12-21` and decimals with a point. In Excel, open the file through **Data > From Text/CSV** if everything lands in one column.
+
+## For editors: give statuses their meaning
+
+Board statuses have names that differ per team. The figures only use them once each name has a meaning: *to do*, *in progress* (active, waiting or blocked), *done* or *excluded*.
+
+1. Open **Configuration** and choose the level. Each status is listed with its number of cards, the meaning that applies now and a suggestion.
+2. Choose a meaning, or accept the suggestion. Nothing changes until you save.
+3. Before saving, the page shows the effect over the last twelve weeks: completed items, median cycle time, coverage and items left out.
+
+A meaning can be set for all organisations, one organisation or one project; the most specific one applies. Only administrators change the level of all organisations. Every change is recorded in the audit log.
+
+Editors also confirm or reject the suggested links between projects and repositories, and can set the role of a repository, such as *planning* or *infrastructure*, which changes how its health is calculated.

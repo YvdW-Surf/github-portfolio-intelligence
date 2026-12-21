@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 test.describe.configure({ mode: 'serial' });
@@ -80,6 +81,11 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
 
   await admin.getByRole('link', { name: 'Projects', exact: true }).click();
   await expect(admin.getByRole('row', { name: /Roadmap/ })).toContainText('To do 1 · Done 0');
+  const download = admin.waitForEvent('download');
+  await admin.getByRole('button', { name: 'Export CSV' }).click();
+  const csv = await download;
+  expect(csv.suggestedFilename()).toMatch(/^projects-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(readFileSync(await csv.path(), 'utf8')).toContain('Roadmap');
   await admin.getByRole('link', { name: 'Roadmap' }).click();
   await expect(admin.getByRole('heading', { name: 'Roadmap', level: 1 })).toBeVisible();
   await expect(admin.getByRole('region', { name: 'Cards by status' })).toContainText('To do');

@@ -51,6 +51,8 @@ app.Use((context, next) =>
     headers.XContentTypeOptions = "nosniff";
     headers["Referrer-Policy"] = "same-origin";
     if (publicUrl.Scheme == "https") headers.StrictTransportSecurity = "max-age=31536000";
+    // Answers can hold private data. They must not stay in the browser's cache, for example on a shared computer.
+    if (context.Request.Path.StartsWithSegments("/api")) headers.CacheControl = "no-store";
     return next(context);
 });
 app.UseExceptionHandler();

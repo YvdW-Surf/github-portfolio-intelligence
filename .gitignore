@@ -16,3 +16,4 @@ web/test-results/
 web/playwright-report/
 TestResults/
 *.dump
+backups/
