@@ -43,6 +43,8 @@ public partial class Discovery
     {
         var definition = SettingCatalogue.Find(SettingCatalogue.TimeZone)!;
         var zone = SettingCatalogue.Resolve(definition, await db.Settings.AsNoTracking().Where(s => s.Key == definition.Key).ToListAsync(ct), null);
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, TimeZoneInfo.FindSystemTimeZoneById(zone)).DateTime);
+        // A zone this server does not know must not make the whole run fail at its last step.
+        var known = TimeZoneInfo.TryFindSystemTimeZoneById(zone, out var found) ? found : TimeZoneInfo.Utc;
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, known).DateTime);
     }
 }

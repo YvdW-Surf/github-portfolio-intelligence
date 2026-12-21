@@ -10,8 +10,9 @@ public sealed record SyncMessageView(string? Organisation, string Subject, strin
 /// <param name="HiddenMessages">Messages about data this user may not see.</param>
 public sealed record SyncRunView(long Id, SyncState State, SyncKind Kind, bool IsFull, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, DateTimeOffset? WaitingUntil, int Organisations, int Requests,
     IReadOnlyList<SyncMessageView> Messages, int HiddenMessages);
-/// <param name="DataFrom">The oldest complete synchronisation among the organisations this user sees. Empty when one was never read completely.</param>
-public sealed record SyncView(bool IsConfigured, SyncRunView? Latest, DateTimeOffset? DataFrom);
+/// <param name="DataFrom">The oldest complete synchronisation among the organisations this user sees that were read completely at least once.</param>
+/// <param name="NeverComplete">How many of the organisations this user sees were never read completely.</param>
+public sealed record SyncView(bool IsConfigured, SyncRunView? Latest, DateTimeOffset? DataFrom, int NeverComplete);
 
 public class SyncService(IPortfolioDb db, IGitHubTokenSource token, ISyncSignal signal, TimeProvider clock)
 {
@@ -20,13 +21,14 @@ public class SyncService(IPortfolioDb db, IGitHubTokenSource token, ISyncSignal 
     {
         var visible = scope.Organisations.ToArray();
         var syncs = await db.Organisations.AsNoTracking().Where(o => o.IsConnected && visible.Contains(o.Id)).Select(o => o.LastSuccessfulSync).ToListAsync(ct);
-        var dataFrom = syncs.Count == 0 || syncs.Any(s => s is null) ? null : syncs.Min();
-        if (await db.SyncRuns.AsNoTracking().OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct) is not { } run) return new(token.IsConfigured, null, dataFrom);
+        var dataFrom = syncs.Where(s => s is not null).Min();
+        var neverComplete = syncs.Count(s => s is null);
+        if (await db.SyncRuns.AsNoTracking().OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct) is not { } run) return new(token.IsConfigured, null, dataFrom, neverComplete);
         var messages = await db.SyncMessages.AsNoTracking().Where(m => m.SyncRunId == run.Id).OrderBy(m => m.Id).ToListAsync(ct);
         var shown = messages.Where(m => m.OrganisationId is not { } o || (scope.Organisations.Contains(o) && (!m.IsPrivate || scope.WithPrivate.Contains(o)))).ToList();
         var names = await db.Organisations.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.Login, ct);
         return new(token.IsConfigured, new(run.Id, run.State, run.Kind, run.IsFull, run.CreatedAt, run.FinishedAt, run.WaitingUntil, run.Organisations, run.Requests,
-            [.. shown.Select(m => new SyncMessageView(m.OrganisationId is { } o ? names[o] : null, m.Subject, m.Message))], messages.Count - shown.Count), dataFrom);
+            [.. shown.Select(m => new SyncMessageView(m.OrganisationId is { } o ? names[o] : null, m.Subject, m.Message))], messages.Count - shown.Count), dataFrom, neverComplete);
     }
 
     /// <param name="full">Read everything, as the weekly check does, instead of only what changed.</param>

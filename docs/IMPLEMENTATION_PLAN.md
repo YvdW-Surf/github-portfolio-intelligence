@@ -58,10 +58,11 @@ State: built and compared with the Phase 1 inventory. Repositories, projects, bo
 State: built and tested against a fake GitHub. Not yet run on real data, so the Phase 1 comparison of the last recorded change with the current status (6% differed) still has to be repeated with the report page.
 
 - **5.1** Status changes of issues and pull requests are read from GitHub with their full history. Where the current status differs from the last recorded change, an observed change is added. Periods are rebuilt from the events. The report shows how many cards have history and how many differ. Bulk changes are not marked yet: that is computed with the metrics in phase 6, because it depends on other cards and on a setting.
-- **5.2** Issues are read from their checkpoint with GitHub's `since` filter; pull requests newest change first, until an older one comes up. A board is only read again when its update time changed, and a card's history only when the card's update time changed.
+- **5.2** Issues are read from their checkpoint with GitHub's `since` filter; pull requests newest change first, until an older one comes up. A board is only read again when its update time changed. A card's history is read when the card's update time changed, or when its status is not the one its periods end in, because the card's update time missed 5 of 2,283 moves in Phase 1.
 - **5.3** A run starts at startup (unless one started in the last 15 minutes), at the daily time, and late when that time was missed. Checkpoints only move after a complete read, so an interrupted run loses nothing.
-- **5.4** A run reads everything when an organisation was not read completely for 7 days, or on request with **Check everything**. Only such a run marks issues and pull requests as missing.
-- **5.5** One snapshot per repository and per board status each day, replaced by a later run on the same day. Every page warns when figures are older than 36 hours.
+- **5.4** A run reads everything when an organisation had no full run for 7 days, or on request with **Check everything**. A full run counts even when a part failed, because that part keeps its checkpoint; otherwise one repository the token may not read would make every run a full one. Only such a run marks issues and pull requests as missing.
+- History is read for up to 40 issues per request, per organisation and visibility. When GitHub leaves some out, each is read on its own, so one unreadable issue does not hold back the others.
+- **5.5** One snapshot per repository and per board status each day, replaced by a later run on the same day. Every page warns when figures are older than 36 hours, or when an organisation was never read completely.
 
 | ID | Item | Done when |
 |---|---|---|

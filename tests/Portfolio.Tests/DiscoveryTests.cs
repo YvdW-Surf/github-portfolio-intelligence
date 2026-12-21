@@ -117,7 +117,8 @@ public sealed class FailedPartTests(PostgresServer postgres) : DiscoveryTest(pos
         GitHub.Failing.Add(part);
         var run = await SyncAsync(full: true);
         Assert.Equal(SyncState.CompletedWithErrors, run.State);
-        Assert.Single(run.Messages, m => m.Message.Contains("No permission") || m.Message.Contains("not accessible"));
+        // History is read per visibility, so that a message about private boards reaches only people who may see them.
+        Assert.Equal(part == "history" ? 2 : 1, run.Messages.Count(m => m.Message.Contains("No permission") || m.Message.Contains("not accessible")));
         Assert.Equal(before with { LastFullSync = null }, (await ReportAsync(admin)) with { LastFullSync = null });
         GitHub.Failing.Clear();
         Assert.Equal(SyncState.Succeeded, (await SyncAsync(full: true)).State);

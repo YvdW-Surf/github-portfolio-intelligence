@@ -49,9 +49,11 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
             // Under the same lock as decisions, so that a decision cannot insert the same row at the same moment.
             await db.ExclusiveAsync(RelationshipService.Lock, async () => { await db.RecalculateRelationshipsAsync(ct); return 0; }, ct);
             foreach (var o in await db.Organisations.Where(o => o.IsConnected).ToListAsync(ct))
-                if (organisations.Any(x => x.Id == o.Id) && !run.Troubled.Contains(o.Id))
+                if (organisations.Any(x => x.Id == o.Id))
                 {
-                    o.LastSuccessfulSync = run.StartedAt;
+                    if (!run.Troubled.Contains(o.Id)) o.LastSuccessfulSync = run.StartedAt;
+                    // Also after a failed part: that part keeps its checkpoint and is read again from there. Otherwise one
+                    // part that always fails, such as a repository the token may not read, would make every run a full one.
                     if (run.IsFull) o.LastFullSync = run.StartedAt;
                 }
             await db.SaveChangesAsync(ct);
@@ -196,7 +198,8 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
     private async Task<Func<Task>> ProjectDetailsAsync(Run run, Organisation organisation, ProjectData data, CancellationToken ct)
     {
         var subject = $"{organisation.Login} project {data.Number}";
-        // Moving, adding or removing a card changes the project's update time, so an unchanged board needs no reading.
+        // Moving, adding or removing a card changes the project's update time: in Phase 1 this covered all 2,283 cards checked.
+        // So an unchanged board needs no reading. The weekly full run reads it anyway.
         var unchanged = !run.IsFull && run.ProjectCheckpoints.GetValueOrDefault(data.GitHubId) == data.UpdatedAt;
         var listing = unchanged ? null : await ReadAsync(run, organisation.Id, data.IsPrivate, $"{subject}: items", () => gitHub.ProjectItemsAsync(organisation.Login, data.GitHubId, ct), ct);
         return async () =>

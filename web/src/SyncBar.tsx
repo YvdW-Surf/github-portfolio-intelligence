@@ -36,9 +36,11 @@ export function SyncBar({ canStart }: { canStart: boolean }) {
     : latest.state === 'Succeeded' ? `Updated ${formatDate(latest.finishedAt!, true)}.`
     : latest.state === 'CompletedWithErrors' ? <>Updated {formatDate(latest.finishedAt!, true)}, but not everything could be read.{problems}</>
     : <>The update of {formatDate(latest.createdAt, true)} {latest.state === 'Failed' ? 'failed' : 'was interrupted'}. The data below is older.{problems}</>;
-  const dataFrom = query.data.dataFrom;
+  const { dataFrom, neverComplete } = query.data;
   // Checked when the data arrives, not on every render.
   const old = dataFrom !== null && query.dataUpdatedAt - new Date(dataFrom).getTime() > stale;
+  // While the first run is busy, the progress above says enough.
+  const unread = neverComplete > 0 && latest !== null && !active;
   return (
     <>
       <Group justify="space-between" mb="md">
@@ -51,7 +53,8 @@ export function SyncBar({ canStart }: { canStart: boolean }) {
           </Group>
         )}
       </Group>
-      {old && <Alert color="yellow" mb="md">Some figures are from {formatDate(dataFrom, true)}: an organisation has not been read completely since.{problems}</Alert>}
+      {unread ? <Alert color="yellow" mb="md">{neverComplete === 1 ? 'One organisation has' : `${neverComplete} organisations have`} never been read completely, so some figures are incomplete.{problems}</Alert>
+        : old && <Alert color="yellow" mb="md">Some figures are from {formatDate(dataFrom, true)}: an organisation has not been read completely since.{problems}</Alert>}
       {start.error && <ErrorMessage error={start.error} />}
     </>
   );
