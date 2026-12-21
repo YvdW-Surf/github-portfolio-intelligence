@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status on 2026-12-21: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is complete. Phase 5 is complete. Phase 6 is complete. Phase 7 is built and waits for approval.
+Status on 2026-12-21: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is complete. Phase 5 is complete. Phase 6 is complete. Phase 7 is complete. Phase 8 is built and waits for approval.
 
 Evidence is in the [discovery report](PHASE1_DISCOVERY_REPORT.md). The design is in [architecture](ARCHITECTURE.md), [database](DATABASE.md), [metrics](METRICS.md) and [user interface](USER_INTERFACE.md).
 
@@ -93,11 +93,22 @@ State: built and tested with fixed examples, through the API and in the browser.
 - Weights per role for all organisations or per organisation, with the same access rules as status mapping, recorded in the audit log.
 - The Portfolio page shows active repositories by health band, each opening the list behind it.
 
-### Phases 8 to 10
+### Phase 8: dashboards
+
+State: built and tested with fixed examples, through the API and in the browser. Not yet run on real data.
+
+- The Portfolio page follows [USER_INTERFACE.md](USER_INTERFACE.md#2-portfolio-page): needs attention first, then key figures with the change from the period before, weekly charts, work types, health and CI. Organisation, project and period are in the address.
+- Ageing work: items in progress longer than 85% of completed items took, from 20 completed items. See [METRICS.md](METRICS.md#3-definitions).
+- Every figure opens its items, and every item opens its history: each board, each status period, what it means and what is estimated.
+- Detail pages for a project (figures, cards by status, repositories, oldest work in progress) and a repository (health calculation, workflows with their latest runs, releases, projects).
+- Personal views save a page with its filters. A personal layout moves and hides the widgets of the Portfolio page. Neither changes shared settings or is recorded in the audit log.
+- Speed: with about 8,000 board cards and 300 repositories, everything the Portfolio page asks for returns in about 0.3 seconds on a development machine. A test keeps this under three seconds, to allow for slower build machines.
+- Left for later: dragging widgets (they move with buttons, which also works with a keyboard) and views shared with others.
+
+### Phases 9 and 10
 
 | Phase | Items | Done when | Depends on |
 |---|---|---|---|
-| 8. Dashboards | All pages, filters, saved views, movable widgets | Every figure opens its items; portfolio page under one second | Phases 6 and 7 |
 | 9. Finalisation | CSV export, security review, remaining guides, backup and restore | Restore tested; exports follow filters and access | Phase 8 |
 | 10. Acceptance | Full test on real data | Acceptance report approved | Token with access to all organisations |
 

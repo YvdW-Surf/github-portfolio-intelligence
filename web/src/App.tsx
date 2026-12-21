@@ -11,7 +11,9 @@ import { client, unwrap, useSession, type Session } from './api';
 import { SyncBar } from './SyncBar';
 import { AuditPage } from './pages/AuditPage';
 import { ConfigurationPage, FlowItemsPage, FlowPage } from './pages/FlowPages';
-import { PortfolioPage, ProjectsPage, RelationshipsPage, ReportPage, RepositoriesPage } from './pages/DataPages';
+import { ProjectsPage, RelationshipsPage, ReportPage, RepositoriesPage } from './pages/DataPages';
+import { PortfolioPage } from './pages/Dashboard';
+import { ProjectPage, RepositoryPage, WorkItemPage } from './pages/DetailPages';
 import { OrganisationsPage } from './pages/OrganisationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
@@ -28,7 +30,12 @@ const main = [
   { path: '/report', label: 'Discovery report', icon: IconClipboardList, page: () => <ReportPage /> },
 ];
 /** Pages without a menu entry: reached from a figure. */
-const hidden = [{ path: '/flow/items', label: 'Flow analytics', icon: IconChartLine, page: () => <FlowItemsPage /> }];
+const hidden = [
+  { path: '/flow/items', label: 'Flow analytics', icon: IconChartLine, page: () => <FlowItemsPage /> },
+  { path: '/projects/:id', label: 'Projects', icon: IconFolders, page: () => <ProjectPage /> },
+  { path: '/repositories/:id', label: 'Repositories', icon: IconGitFork, page: (canEdit: boolean) => <RepositoryPage canEdit={canEdit} /> },
+  { path: '/items/:id', label: 'Work item', icon: IconChartLine, page: () => <WorkItemPage /> },
+];
 const editing = [{ path: '/configuration', label: 'Configuration', icon: IconAdjustments, page: () => <ConfigurationPage /> }];
 const administration = [
   { path: '/admin/users', label: 'Users', icon: IconUsers, page: <UsersPage /> },

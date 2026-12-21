@@ -49,11 +49,14 @@ Time is measured in calendar days, including weekends. Dates are stored in UTC a
 | Work item age | First entry into WIP until now | Unknown start is shown as "at least N days" |
 | Flow distribution | Items per work type, as count and share | Items without a type are shown as "Unclassified" |
 | Blocked work | Items now blocked, and total blocked time | See below |
+| Ageing work | Items in WIP for longer than the 85th percentile of cycle time in the period | Shown from 20 completed items with a known cycle time |
 | Flow efficiency | Active time ÷ cycle time | Items where any part of the cycle time has no activity type |
 
 - **Median first.** Cycle times are very uneven: in the test the average was 58 days against a median of 9. The median is the main figure, with the average beside it.
 - **Percentiles** (85th and 95th) appear from 20 items. Below 5 items, only the individual items are shown.
 - **Return to TO DO:** the clock keeps running from the first WIP entry.
+- **Cycle time trend** is the median per week of completion, with the same rule: a week with fewer than 5 items has no median and leaves a gap in the line.
+- **Change from the period before** compares with the period of the same length just before the selected one, for example the 12 weeks before the last 12 weeks.
 - **Unknown start on one board:** when one board first saw the item already in WIP, a known WIP start on another board still counts if it lies before that moment.
 - **Work type** comes from the GitHub issue type, then a project field, then labels.
 - **Blocked** means a blocked status or a configured label. A configured field, a manual mark and GitHub's "blocked by" relation can be added later. Inactivity alone never means blocked.

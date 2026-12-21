@@ -5,10 +5,11 @@ import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { client, unwrap, useChange, useProjects, type FlowActivity, type FlowMetric, type LeftOut, type Mapping, type MetricQuality, type StatusCategory, type WeekCount } from '../api';
 import { Empty, ErrorMessage, Loaded, Page, formatDate, number, plural } from '../ui';
+import { ViewsMenu } from '../views';
 import { HealthWeightsSection } from './HealthPages';
 
-const days = (value: number | null | undefined) => (value === null || value === undefined ? '–' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} days`);
-const percent = (share: number | null | undefined) => (share === null || share === undefined ? '–' : `${Math.round(share * 100)}%`);
+export const days = (value: number | null | undefined) => (value === null || value === undefined ? '–' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} days`);
+export const percent = (share: number | null | undefined) => (share === null || share === undefined ? '–' : `${Math.round(share * 100)}%`);
 
 export const categoryLabels: Record<StatusCategory, [label: string, icon: Icon, color: string]> = {
   ToDo: ['To do', IconCircle, 'var(--flow-todo)'],
@@ -17,22 +18,22 @@ export const categoryLabels: Record<StatusCategory, [label: string, icon: Icon, 
   Excluded: ['Excluded', IconCircleMinus, 'var(--flow-todo)'],
 };
 const activityLabels: Record<FlowActivity, string> = { Active: 'active', Waiting: 'waiting', Blocked: 'blocked' };
-const qualityLabels: Record<MetricQuality, string> = {
+export const qualityLabels: Record<MetricQuality, string> = {
   GitHubHistory: 'From GitHub history', Observed: 'Partly observed between syncs', Estimated: 'Estimated', Incomplete: 'Incomplete: coverage below 70%', Unavailable: 'No usable items',
 };
-const leftOutLabels: Record<LeftOut, string> = {
+export const leftOutLabels: Record<LeftOut, string> = {
   Unmapped: 'A status has no mapping', Excluded: 'Excluded', NeverInWip: 'Never in a WIP status', UnknownStart: 'Already in WIP when first seen',
   UnknownCompletion: 'Already done when first seen', UnreliableCreation: 'Creation date was imported', NoActivity: 'Part of the time has no activity', SeveralBoards: 'On several boards',
 };
 
-function CategoryLabel({ mapping }: { mapping: Mapping | null }) {
+export function CategoryLabel({ mapping }: { mapping: Mapping | null }) {
   if (!mapping?.category) return <Group gap={6} wrap="nowrap" c="var(--state-warning)"><IconQuestionMark size={16} aria-hidden /><Text size="sm" c="var(--state-warning)">Not mapped</Text></Group>;
   const [label, CategoryIcon, color] = categoryLabels[mapping.category];
   return <Group gap={6} wrap="nowrap" c={color}><CategoryIcon size={16} aria-hidden /><Text size="sm" c={color}>{label}{mapping.activity ? `, ${activityLabels[mapping.activity]}` : ''}</Text></Group>;
 }
 
 /** Organisation, project and period come from the address, so a view can be shared. */
-function useFlowFilters() {
+export function useFlowFilters() {
   const [params, setParams] = useSearchParams();
   const get = (name: string) => params.get(name) ?? '';
   const set = (name: string, value: string) => setParams((old) => {
@@ -46,7 +47,7 @@ function useFlowFilters() {
   return { get, set, query, keep };
 }
 
-function FlowFilterBar({ filters }: { filters: ReturnType<typeof useFlowFilters> }) {
+export function FlowFilterBar({ filters }: { filters: ReturnType<typeof useFlowFilters> }) {
   const organisations = useQuery({ queryKey: ['organisations'], queryFn: () => unwrap(client.GET('/api/organisations')) });
   const projects = useProjects();
   const login = organisations.data?.find((o) => String(o.id) === filters.get('organisation'))?.login;
@@ -63,7 +64,7 @@ function FlowFilterBar({ filters }: { filters: ReturnType<typeof useFlowFilters>
   );
 }
 
-function Figure({ label, value, detail, to }: { label: string; value: string; detail?: ReactNode; to: string }) {
+export function Figure({ label, value, detail, to }: { label: string; value: string; detail?: ReactNode; to: string }) {
   return (
     <Card withBorder component={Link} to={to}>
       <Text size="sm" c="dimmed">{label}</Text>
@@ -74,7 +75,7 @@ function Figure({ label, value, detail, to }: { label: string; value: string; de
 }
 
 /** Bars per week with a value on hover and a table for screen readers. One series, so no legend; bulk changes are hatched and named below. */
-function WeekChart({ title, weeks, color, unit, bulk }: { title: string; weeks: WeekCount[]; color: string; unit: string; bulk?: boolean }) {
+export function WeekChart({ title, weeks, color, unit, bulk }: { title: string; weeks: WeekCount[]; color: string; unit: string; bulk?: boolean }) {
   const [shown, setShown] = useState<WeekCount | null>(null);
   const max = Math.max(1, ...weeks.map((w) => w.count));
   // Many weeks get thinner bars without gaps, so the latest weeks stay inside the chart.
@@ -120,7 +121,7 @@ export function FlowPage({ canEdit }: { canEdit: boolean }) {
   const query = useQuery({ queryKey: ['data', 'flow', filters.query], queryFn: () => unwrap(client.GET('/api/flow', { params: { query: filters.query } })) });
   const items = (metric: FlowMetric) => `/flow/items?metric=${metric}${filters.keep ? `&${filters.keep}` : ''}`;
   return (
-    <Page title="Flow analytics" description="How work moves through the boards. Every figure opens the items behind it, including those left out and why. Teams are compared by their boards, never per person.">
+    <Page title="Flow analytics" actions={<ViewsMenu />} description="How work moves through the boards. Every figure opens the items behind it, including those left out and why. Teams are compared by their boards, never per person.">
       <FlowFilterBar filters={filters} />
       <Loaded query={query}>
         {({ report: r, from, to, isProjectLevel }) => (
@@ -166,7 +167,7 @@ export function FlowPage({ canEdit }: { canEdit: boolean }) {
 
 const metricTitles: Record<FlowMetric, string> = {
   Completed: 'Completed items', CycleTime: 'Cycle time', LeadTime: 'Lead time', InProgress: 'Items in progress', Blocked: 'Blocked items',
-  Unmapped: 'Items with an unmapped status', Excluded: 'Excluded items', FlowEfficiency: 'Flow efficiency',
+  Unmapped: 'Items with an unmapped status', Excluded: 'Excluded items', FlowEfficiency: 'Flow efficiency', Ageing: 'Ageing work',
 };
 
 export function FlowItemsPage() {
@@ -184,7 +185,7 @@ export function FlowItemsPage() {
               <Table.Tbody>
                 {rows.map((i) => (
                   <Table.Tr key={i.workItemId}>
-                    <Table.Td>{i.url ? <Anchor href={i.url} target="_blank" rel="noreferrer">{i.title}</Anchor> : i.title}<Text size="xs" c="dimmed">{i.repository}</Text></Table.Td>
+                    <Table.Td><Anchor component={Link} to={`/items/${i.workItemId}`}>{i.title}</Anchor><Text size="xs" c="dimmed">{i.repository}</Text></Table.Td>
                     <Table.Td>{i.status ?? '–'}{i.isBlocked && <Badge ml={6} size="sm" color="red" variant="light">Blocked</Badge>}</Table.Td>
                     <Table.Td>{i.workType}</Table.Td>
                     <Table.Td>{i.completedAt ? formatDate(i.completedAt) : '–'}{i.completedInBulk && <Text size="xs" c="dimmed">bulk change</Text>}</Table.Td>

@@ -53,7 +53,17 @@ On every page: filters, data freshness, Sync Now (for Editors) and theme.
 └─────────────────────────────────┴────────────────────────────────┘
 ```
 
-**Needs attention** comes first, because it answers where to look today. Totals for organisations, projects and repositories are in a smaller line below the key figures.
+**Needs attention** comes first, because it answers where to look today: ageing work, blocked work, failing CI, repositories in poor health and items left out because a status has no meaning yet. Totals for the whole portfolio are in a smaller line below the key figures.
+
+**Arrange** moves widgets up or down and hides them. The layout is personal; "Restore the standard layout" removes it. Widgets move with buttons rather than by dragging, so it also works with a keyboard.
+
+**Views** save the current page with its filters under a name, at most 50 per person. The menu is on the Portfolio, Flow analytics, Projects, Repositories and Relationships pages.
+
+**Detail pages** open from the lists:
+
+- A project: its flow figures, cards by status, confirmed repositories and the oldest work in progress.
+- A repository: the health calculation, workflows with their latest five runs, the latest releases and the projects it belongs to.
+- A work item: its periods on every board you may see, what each status means with the mapping as it is now, and which starts are estimated.
 
 ## 3. Status configuration
 

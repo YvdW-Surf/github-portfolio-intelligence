@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -143,13 +143,15 @@ test('an organisation that was never read completely is pointed out once the run
 const stats = (median: number | null, count: number) => ({ count, median, average: median, p85: null, p95: null });
 const coverage = (used: number, total: number) => ({ used, total, reasons: {}, share: total ? used / total : null });
 const flow = {
-  from: '2026-09-28', to: '2026-12-21', isProjectLevel: false,
+  from: '2026-09-28', to: '2026-12-21', isProjectLevel: false, previousFrom: '2026-07-06', previousTo: '2026-09-27',
+  previous: { completed: 10, medianCycleDays: 11.2, cycleCoverage: 0.5, unmapped: 0 },
   report: {
     throughput: [{ week: '2026-12-07', count: 3, inBulk: 0 }, { week: '2026-12-14', count: 12, inBulk: 10 }], completed: 15,
     cycleTime: stats(9.2, 15), cycleCoverage: coverage(9, 15), cycleQuality: 'Incomplete', leadTime: stats(20, 15), leadCoverage: coverage(15, 15), leadQuality: 'GitHubHistory',
     inProgress: 4, wipPerWeek: [{ week: '2026-12-07', count: 5, inBulk: 0 }, { week: '2026-12-14', count: 4, inBulk: 0 }], age: stats(null, 4),
     blocked: 1, blockedDays: 6, workTypes: { Bug: 5, Unclassified: 10 }, flowEfficiency: 0.4, efficiencyCoverage: coverage(6, 15),
     unmapped: 2, unmappedStatuses: { Parking: 2 }, excluded: 0,
+    cycleTrend: [{ week: '2026-12-07', median: null, count: 3 }, { week: '2026-12-14', median: 9.2, count: 12 }], ageing: 2, ageingLimit: 30,
   },
 };
 
@@ -243,4 +245,72 @@ test('a health weight is saved on the chosen level and can be restored', async (
   const put = requests.find((r) => r.method === 'PUT')!;
   expect(await put.json()).toEqual({ organisationId: 1, role: 'Code', indicator: 'ReleaseAvailable', weight: 10, isEnabled: true });
   expect(await screen.findByRole('button', { name: 'Restore' })).toBeTruthy();
+});
+
+test('the portfolio page says where to look, compares with the period before, and can be arranged', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/projects'] = { body: [] };
+  routes['GET /api/flow'] = { body: flow };
+  routes['GET /api/repositories'] = { body: [repository, { ...repository, id: 3, name: 'web', ci: 'Passing' }] };
+  routes['GET /api/relationships'] = { body: [] };
+  routes['GET /api/repository-health'] = { body: [health(1, 30), health(3, 90)] };
+  routes['GET /api/overview'] = { body: { projects: 2, repositories: 2, openIssues: 5, openPullRequests: 1, ci: [], notCounted: { organisations: [], forks: 1, archived: 0, missing: 0 } } };
+  routes['GET /api/layout'] = { body: { widgets: [] } };
+  routes['GET /api/views'] = { body: [] };
+  routes['PUT /api/layout'] = { body: { widgets: [] } };
+  open('/');
+  const attention = await screen.findByRole('region', { name: 'Needs attention' });
+  expect(attention.textContent).toContain('2 items in progress longer than 85% of completed work took');
+  expect(attention.textContent).toContain('1 repository with failing CI');
+  expect(await within(attention).findByText('1 repository in poor health')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /2 items in progress/ }).getAttribute('href')).toBe('/flow/items?metric=Ageing');
+  expect(screen.getByText('Up 5 items from the period before')).toBeTruthy();
+  expect(screen.getByText(/Whole portfolio: /).textContent).toContain('Not counted: 1 fork.');
+  expect(screen.getByText(/too few for a median|Median days from first WIP/)).toBeTruthy();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Arrange' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Move CI state up' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Hide Needs attention' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save layout' }));
+  const put = requests.find((r) => r.method === 'PUT')!;
+  const { widgets } = await put.json() as { widgets: { key: string; hidden: boolean }[] };
+  expect(widgets.map((w) => w.key)).toEqual(['attention', 'figures', 'throughput', 'wip', 'cycle', 'types', 'ci', 'health']);
+  expect(widgets[0]).toEqual({ key: 'attention', hidden: true });
+});
+
+test('a view saves the page with its filters, and opens it again', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/repositories'] = { body: [repository] };
+  routes['GET /api/repository-health'] = { body: [] };
+  routes['GET /api/views'] = { body: [] };
+  routes['POST /api/views'] = { body: [{ id: 4, name: 'Failing CI', page: '/repositories', query: 'ci=Failing' }] };
+  open('/repositories?ci=Failing');
+  await userEvent.click(await screen.findByRole('button', { name: 'Views' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Save this view…' }));
+  routes['GET /api/views'] = routes['POST /api/views'];
+  await userEvent.type(await screen.findByLabelText(/Name/), 'Failing CI');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const post = requests.find((r) => r.method === 'POST')!;
+  expect(await post.json()).toEqual({ name: 'Failing CI', page: '/repositories', query: 'ci=Failing' });
+  await userEvent.click(screen.getByRole('button', { name: 'Views' }));
+  expect((await screen.findByRole('menuitem', { name: 'Failing CI' })).getAttribute('href')).toBe('/repositories?ci=Failing');
+});
+
+test('a work item shows its periods per board and what is estimated', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/work-items/7'] = { body: {
+    item: { workItemId: 7, title: 'Fix sign-in', url: 'https://github.test/i/7', repository: 'acme/api', status: 'In progress', category: 'Wip', workType: 'Bug', completedAt: null, cycleDays: null, leadDays: null,
+      ageDays: 12, ageIsMinimum: true, isBlocked: false, blockedDays: 0, quality: 'Estimated', completedInBulk: false, unmappedStatuses: [], leftOut: 'UnknownCompletion' },
+    state: 'Open', createdAt: '2026-11-01T09:00:00Z', closedAt: null, labels: ['bug'],
+    cards: [{ projectId: 2, projectTitle: 'Roadmap', isOpen: true, periods: [
+      { status: 'In progress', category: 'Wip', activity: 'Active', startedAt: '2026-12-01T09:00:00Z', endedAt: null, startIsKnown: false, quality: 'Estimated' }] }],
+  } };
+  open('/items/7');
+  expect(await screen.findByRole('heading', { name: 'Fix sign-in' })).toBeTruthy();
+  expect(screen.getByText('First seen then; may have started earlier')).toBeTruthy();
+  expect(screen.getByText(/at least 12 days/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Open the project' }).getAttribute('href')).toBe('/projects/2');
 });

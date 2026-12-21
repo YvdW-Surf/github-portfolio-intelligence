@@ -1,11 +1,12 @@
-import { Alert, Anchor, Badge, Button, Card, Group, NativeSelect, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Group, NativeSelect, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconFolders, IconGitFork, IconTopologyStar3 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { client, unwrap, useChange, useDiscoveryReport, useProjects, useRelationships, useRepositories, type Relationship, type Repository } from '../api';
 import { CiLabel, Empty, ErrorMessage, Loaded, Page, ciLabels, formatDate, number, plural } from '../ui';
-import { BandLabel, HealthCell, bandLabels, bandOf, roleLabels, useHealth, type HealthBand } from './HealthPages';
+import { ViewsMenu } from '../views';
+import { HealthCell, bandLabels, bandOf, roleLabels, useHealth } from './HealthPages';
 
 /** Filters live in the address, so a view can be shared. */
 function useFilters() {
@@ -37,111 +38,8 @@ function Choice({ filters, name, label, all, options }: { filters: Filters; name
   return <NativeSelect label={label} value={filters.get(name)} onChange={(e) => filters.set(name, e.currentTarget.value)} data={[{ value: '', label: all }, ...options]} />;
 }
 
-function Figure({ label, value, to }: { label: string; value: number; to: string }) {
-  return (
-    <Card withBorder component={Link} to={to}>
-      <Text size="sm" c="dimmed">{label}</Text>
-      <Text size="xl" fw={700}>{number(value)}</Text>
-    </Card>
-  );
-}
-
-const days = (value: number | null) => (value === null ? '–' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} days`);
-
-/** The key flow figures; the flow analytics page explains them. */
-function FlowFigures() {
-  const flow = useQuery({ queryKey: ['data', 'flow', {}], queryFn: () => unwrap(client.GET('/api/flow')) });
-  if (!flow.data) return flow.error ? <ErrorMessage error={flow.error} retry={() => void flow.refetch()} /> : null;
-  const r = flow.data.report;
-  const coverage = r.cycleCoverage.share === null || r.cycleCoverage.share === undefined ? '' : `, from ${Math.round(r.cycleCoverage.share * 100)}% of items`;
-  return (
-    <>
-      {r.unmapped > 0 && <Alert color="yellow">{plural(r.unmapped, 'item')} left out of the flow figures because a status has no meaning yet. <Link to="/flow">See flow analytics</Link></Alert>}
-      <SimpleGrid cols={{ base: 2, md: 4 }}>
-        <Card withBorder component={Link} to="/flow/items?metric=InProgress"><Text size="sm" c="dimmed">In progress</Text><Text size="xl" fw={700}>{number(r.inProgress)}</Text></Card>
-        <Card withBorder component={Link} to="/flow/items?metric=Completed"><Text size="sm" c="dimmed">Completed, 12 weeks</Text><Text size="xl" fw={700}>{number(r.completed)}</Text></Card>
-        <Card withBorder component={Link} to="/flow/items?metric=CycleTime"><Text size="sm" c="dimmed">Median cycle time</Text><Text size="xl" fw={700}>{days(r.cycleTime.median)}</Text><Text size="xs" c="dimmed">{r.cycleQuality === 'Incomplete' ? 'Incomplete' : ''}{coverage}</Text></Card>
-        <Card withBorder component={Link} to="/flow/items?metric=Blocked"><Text size="sm" c="dimmed">Blocked</Text><Text size="xl" fw={700}>{number(r.blocked)}</Text></Card>
-      </SimpleGrid>
-    </>
-  );
-}
-
-/** Active repositories by health band, each opening the list behind it. */
-function HealthSummary() {
-  const repositories = useRepositories();
-  const health = useHealth();
-  const left = useLeftOut();
-  if (!repositories.data || !health.data) return null;
-  const counted = new Set(repositories.data.filter((r) => !r.isArchived && r.role !== 'Fork' && !r.missingSince && !left.has(r.organisation)).map((r) => r.id));
-  const scored = health.data.filter((h) => counted.has(h.repositoryId));
-  const bands = (Object.keys(bandLabels) as HealthBand[]).map((band) => ({ band, repositories: scored.filter((h) => bandOf(h.score) === band).length }));
-  const incomplete = scored.filter((h) => h.isIncomplete).length;
-  return (
-    <Card withBorder component="section" aria-labelledby="health-title">
-      <Title order={2} size="h4" id="health-title">Health of active repositories</Title>
-      <Text size="sm" c="dimmed" mb="sm">Recent commits, CI and project relationships, weighted by the kind of repository. Planning repositories get no score.{incomplete > 0 ? ` ${plural(incomplete, 'score is', 'scores are')} incomplete because some data is missing.` : ''}</Text>
-      <Table>
-        <Table.Thead><Table.Tr><Table.Th>Health</Table.Th><Table.Th ta="right">Repositories</Table.Th></Table.Tr></Table.Thead>
-        <Table.Tbody>
-          {bands.map((b) => (
-            <Table.Tr key={b.band}>
-              <Table.Td><BandLabel band={b.band} /></Table.Td>
-              <Table.Td ta="right"><Anchor component={Link} to={`/repositories?scope=counted&health=${b.band}`}>{number(b.repositories)}</Anchor></Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Card>
-  );
-}
-
-export function PortfolioPage() {
-  const query = useQuery({ queryKey: ['data', 'overview'], queryFn: () => unwrap(client.GET('/api/overview')) });
-  return (
-    <Page title="Portfolio" description="How work flows across your organisations over the last twelve weeks, what exists, and how the automated checks are doing.">
-      <FlowFigures />
-      <Loaded query={query}>
-        {(o) => {
-          const { organisations, forks, archived, missing } = o.notCounted;
-          const left = [forks > 0 && plural(forks, 'fork'), archived > 0 && plural(archived, 'archived repository', 'archived repositories'),
-            missing > 0 && plural(missing, 'repository', 'repositories') + ' no longer found on GitHub', organisations.length > 0 && `everything in ${organisations.join(', ')}`].filter(Boolean);
-          return (
-            <>
-              <SimpleGrid cols={{ base: 2, md: 4 }}>
-                <Figure label="Open projects" value={o.projects} to="/projects?scope=counted" />
-                <Figure label="Active repositories" value={o.repositories} to="/repositories?scope=counted" />
-                <Figure label="Open issues" value={o.openIssues} to="/repositories?scope=counted" />
-                <Figure label="Open pull requests" value={o.openPullRequests} to="/repositories?scope=counted" />
-              </SimpleGrid>
-              {left.length > 0 && <Text size="sm" c="dimmed">Not counted: {left.join('; ')}.</Text>}
-              <HealthSummary />
-              <Card withBorder component="section" aria-labelledby="ci-title">
-                <Title order={2} size="h4" id="ci-title">CI state of active repositories</Title>
-                <Text size="sm" c="dimmed" mb="sm">The latest result on the default branch. One failing workflow makes the repository failing.</Text>
-                <Table>
-                  <Table.Thead><Table.Tr><Table.Th>State</Table.Th><Table.Th ta="right">Repositories</Table.Th></Table.Tr></Table.Thead>
-                  <Table.Tbody>
-                    {o.ci.map((c) => (
-                      <Table.Tr key={c.state}>
-                        <Table.Td><CiLabel state={c.state} /></Table.Td>
-                        <Table.Td ta="right"><Anchor component={Link} to={`/repositories?scope=counted&ci=${c.state}`}>{number(c.repositories)}</Anchor></Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              </Card>
-            </>
-          );
-        }}
-      </Loaded>
-    </Page>
-  );
-}
-
 const PrivateLabel = () => <Badge size="sm" variant="outline" color="gray">Private</Badge>;
 const MissingLabel = ({ since }: { since: string }) => <Badge size="sm" color="yellow" variant="light">Not found since {formatDate(since)}</Badge>;
-const External = ({ href, children }: { href: string; children: ReactNode }) => <Anchor href={href} target="_blank" rel="noreferrer">{children}</Anchor>;
 
 /** Organisations that an administrator left out of portfolio totals. */
 function useLeftOut() {
@@ -156,7 +54,7 @@ export function ProjectsPage() {
   const filters = useFilters();
   const left = useLeftOut();
   return (
-    <Page title="Projects" description="GitHub project boards with the number of cards in each status, including archived cards. The largest boards come first.">
+    <Page title="Projects" actions={<ViewsMenu />} description="GitHub project boards with the number of cards in each status, including archived cards. The largest boards come first.">
       <Loaded query={query}>
         {(all) => {
           if (all.length === 0) return <Empty icon={IconFolders} title="No projects found">The connected organisations have no projects you may see.</Empty>;
@@ -180,7 +78,7 @@ export function ProjectsPage() {
                     {list.map((p) => (
                       <Table.Tr key={p.id}>
                         <Table.Td>
-                          <External href={p.url}>{p.title}</External>
+                          <Anchor component={Link} to={`/projects/${p.id}`}>{p.title}</Anchor>
                           <Group gap={6}><Text size="xs" c="dimmed">{p.organisation} #{p.number}</Text>{p.isPrivate && <PrivateLabel />}{p.isClosed && <Badge size="sm" variant="light" color="gray">Closed</Badge>}{p.missingSince && <MissingLabel since={p.missingSince} />}</Group>
                         </Table.Td>
                         <Table.Td>
@@ -213,7 +111,7 @@ export function RepositoriesPage({ canEdit }: { canEdit: boolean }) {
   const filters = useFilters();
   const left = useLeftOut();
   return (
-    <Page title="Repositories" description="Health, activity, releases and CI state. Every health score opens into its calculation. Commits by bots, such as Renovate, do not count as activity by people.">
+    <Page title="Repositories" actions={<ViewsMenu />} description="Health, activity, releases and CI state. Every health score opens into its calculation. Commits by bots, such as Renovate, do not count as activity by people.">
       <Loaded query={query}>
         {(all) => {
           if (all.length === 0) return <Empty icon={IconGitFork} title="No repositories found">The connected organisations have no repositories you may see.</Empty>;
@@ -239,7 +137,7 @@ export function RepositoriesPage({ canEdit }: { canEdit: boolean }) {
                     {list.map((r) => (
                       <Table.Tr key={r.id}>
                         <Table.Td>
-                          <External href={r.url}>{r.name}</External>
+                          <Anchor component={Link} to={`/repositories/${r.id}`}>{r.name}</Anchor>
                           <Group gap={6}>
                             <Text size="xs" c="dimmed">{[r.organisation, r.language].filter(Boolean).join(' · ')}</Text>
                             {r.role !== 'Code' && <Badge size="sm" variant="light" color="gray">{roleLabels[r.role]}</Badge>}
@@ -282,7 +180,7 @@ export function RelationshipsPage({ canEdit }: { canEdit: boolean }) {
     unwrap(client.PUT('/api/relationships/{projectId}/{repositoryId}', { params: { path: { projectId, repositoryId } }, body: { decision } })), 'data');
   const { projectId, repositoryId } = { projectId: Number(filters.get('project')), repositoryId: Number(filters.get('repository')) };
   return (
-    <Page title="Relationships" description="Which repositories belong to which projects. References between issues only suggest a relationship; a person confirms it.">
+    <Page title="Relationships" actions={<ViewsMenu />} description="Which repositories belong to which projects. References between issues only suggest a relationship; a person confirms it.">
       {decide.error && <ErrorMessage error={decide.error} />}
       <Loaded query={query}>
         {(all) => {

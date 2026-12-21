@@ -24,13 +24,17 @@ export function CiLabel({ state }: { state: CiState }) {
   return <Group gap={6} wrap="nowrap" c={color}><StateIcon size={16} aria-hidden /><Text size="sm" c={color}>{label}</Text></Group>;
 }
 
-export function Page({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+/** A page with its title. Actions, such as the views menu, sit to the right of the title. */
+export function Page({ title, description, actions, children }: { title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={1} size="h2">{title}</Title>
-        {description && <Text c="dimmed" maw={720}>{description}</Text>}
-      </div>
+      <Group justify="space-between" align="flex-start" wrap="wrap">
+        <div>
+          <Title order={1} size="h2">{title}</Title>
+          {description && <Text c="dimmed" maw={720}>{description}</Text>}
+        </div>
+        {actions && <Group gap="xs">{actions}</Group>}
+      </Group>
       {children}
     </Stack>
   );
