@@ -44,7 +44,7 @@ The application reads GitHub by itself:
 - **Every day** at the time set under **Settings**. If the server was off then, the run happens when it starts.
 - **Every week** a run reads everything instead of only what changed. Only such a run marks work that was removed from GitHub as missing.
 
-Editors can also press **Sync now**, or **Check everything** for a complete run. A stopped or crashed run is marked as interrupted after 30 seconds; the next run continues where the last complete read of each repository and board ended. Every page warns when some figures are older than 36 hours.
+Editors can also press **Sync now**, or **Check everything** for a complete run. A stopped or crashed run is marked as interrupted after 30 seconds; the next run continues where the last complete read of each repository and board ended. Every page warns when some figures are older than 36 hours, or when an organisation was never read completely. A daily time or time zone this server does not understand stops only the automatic runs; the log says so.
 
 ## Use from other computers
 

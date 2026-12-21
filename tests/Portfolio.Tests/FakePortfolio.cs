@@ -117,7 +117,8 @@ public sealed class FakePortfolio : HttpMessageHandler
             foreach (var id in ids) Asked.Enqueue($"history {id}");
             return Fails("history") ?? Data(new
             {
-                nodes = ids.Select(id => new
+                // "history I_2" in Failing: GitHub leaves out that one item, as it does for one the token may not read.
+                nodes = ids.Select(id => Failing.Contains($"history {id}") ? null : (object)new
                 {
                     id,
                     timelineItems = Page(History.GetValueOrDefault(id, []).Select(c => (object)new

@@ -1559,7 +1559,8 @@
         "required": [
           "isConfigured",
           "latest",
-          "dataFrom"
+          "dataFrom",
+          "neverComplete"
         ],
         "type": "object",
         "properties": {
@@ -1582,6 +1583,10 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "neverComplete": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

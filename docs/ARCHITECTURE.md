@@ -130,7 +130,7 @@ Moving a card often does **not** update the issue's own "updated" time. In the d
 | Data | Fetched again when | Evidence |
 |---|---|---|
 | Project | Its update time changed | Covered all 2,283 board items checked |
-| Status history | The board item's update time changed | Missed 5 of 2,283 |
+| Status history | The board item's update time changed, or its status differs from the one its periods end in | The update time alone missed 5 of 2,283 |
 | Issue details, labels, closing date | The issue's update time changed | Standard GitHub filter |
 | Everything | Weekly full check | Finds the few missed changes and removed items |
 

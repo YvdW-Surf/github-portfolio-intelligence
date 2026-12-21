@@ -27,8 +27,7 @@ public sealed class SyncWorker(IPortfolioDbFactory databases, Discovery discover
             try
             {
                 await MarkInterruptedAsync(ct);
-                if (options.Automatic) await ScheduleAsync(atStartup, ct);
-                atStartup = false;
+                if (options.Automatic && await TryScheduleAsync(atStartup, ct)) atStartup = false;
                 if (await ClaimAsync(ct) is { } id) await RunAsync(id, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
@@ -47,6 +46,22 @@ public sealed class SyncWorker(IPortfolioDbFactory databases, Discovery discover
     }
 
     /// <summary>Adds a startup or daily run when one is due. Interrupted runs need nothing special: the checkpoints make the next run continue.</summary>
+    /// <summary>A problem here, such as a time zone this server does not know, must not stop runs that someone started by hand.</summary>
+    /// <returns>Whether the schedule could be checked.</returns>
+    private async Task<bool> TryScheduleAsync(bool atStartup, CancellationToken ct)
+    {
+        try
+        {
+            await ScheduleAsync(atStartup, ct);
+            return true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(e, "Automatic synchronisation could not be planned. Check the daily time and time zone under Settings");
+            return false;
+        }
+    }
+
     private async Task ScheduleAsync(bool atStartup, CancellationToken ct)
     {
         await using var db = databases.Create();
