@@ -57,7 +57,7 @@ export function PortfolioPage() {
           return (
             <>
               <SimpleGrid cols={{ base: 2, md: 4 }}>
-                <Figure label="Open projects" value={o.projects} to="/projects?state=open" />
+                <Figure label="Open projects" value={o.projects} to="/projects?scope=counted" />
                 <Figure label="Active repositories" value={o.repositories} to="/repositories?scope=counted" />
                 <Figure label="Open issues" value={o.openIssues} to="/repositories?scope=counted" />
                 <Figure label="Open pull requests" value={o.openPullRequests} to="/repositories?scope=counted" />
@@ -90,21 +90,34 @@ const PrivateLabel = () => <Badge size="sm" variant="outline" color="gray">Priva
 const MissingLabel = ({ since }: { since: string }) => <Badge size="sm" color="yellow" variant="light">Not found since {formatDate(since)}</Badge>;
 const External = ({ href, children }: { href: string; children: ReactNode }) => <Anchor href={href} target="_blank" rel="noreferrer">{children}</Anchor>;
 
+/** Organisations that an administrator left out of portfolio totals. */
+function useLeftOut() {
+  const organisations = useQuery({ queryKey: ['organisations'], queryFn: () => unwrap(client.GET('/api/organisations')) });
+  return new Set(organisations.data?.filter((o) => !o.countsInTotals).map((o) => o.login));
+}
+
+const countedScope = [{ value: 'counted', label: 'Only what counts in totals' }];
+
 export function ProjectsPage() {
   const query = useProjects();
   const filters = useFilters();
+  const left = useLeftOut();
   return (
     <Page title="Projects" description="GitHub project boards with the number of cards in each status, including archived cards. The largest boards come first.">
       <Loaded query={query}>
         {(all) => {
           if (all.length === 0) return <Empty icon={IconFolders} title="No projects found">The connected organisations have no projects you may see.</Empty>;
+          // The same rule as the open projects on the Portfolio page.
+          const counted = (p: (typeof all)[number]) => !p.isClosed && !p.missingSince && !left.has(p.organisation);
           const list = all.filter((p) => contains(filters.get('q'), p.title, p.description, ...p.statuses.map((s) => s.name))
-            && (!filters.get('org') || p.organisation === filters.get('org')) && (!filters.get('state') || p.isClosed === (filters.get('state') === 'closed')))
+            && (!filters.get('org') || p.organisation === filters.get('org')) && (!filters.get('state') || p.isClosed === (filters.get('state') === 'closed'))
+            && (!filters.get('scope') || counted(p)))
             .sort((a, b) => b.items - a.items || a.title.localeCompare(b.title));
           return (
             <>
               <FilterBar filters={filters} organisations={distinct(all.map((p) => p.organisation))}>
                 <Choice filters={filters} name="state" label="State" all="Open and closed" options={[{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} />
+                <Choice filters={filters} name="scope" label="Show" all="Everything" options={countedScope} />
               </FilterBar>
               <Text size="sm" role="status">{list.length} of {plural(all.length, 'project')}</Text>
               <Table.ScrollContainer minWidth={720}>
@@ -124,7 +137,7 @@ export function ProjectsPage() {
                           </Text>
                         </Table.Td>
                         <Table.Td ta="right">{number(p.items)}<Text size="xs" c="dimmed">{number(p.archivedItems)} archived</Text></Table.Td>
-                        <Table.Td ta="right"><Anchor component={Link} to={`/relationships?project=${p.id}`}>{number(p.repositories)}</Anchor></Table.Td>
+                        <Table.Td ta="right"><Anchor component={Link} to={`/relationships?project=${p.id}&state=Confirmed`}>{number(p.repositories)}</Anchor></Table.Td>
                         <Table.Td>{formatDate(p.updatedAt)}</Table.Td>
                       </Table.Tr>
                     ))}
@@ -143,9 +156,8 @@ const roleLabels: Record<Repository['role'], string> = { Code: 'Code', Planning:
 
 export function RepositoriesPage() {
   const query = useRepositories();
-  const organisations = useQuery({ queryKey: ['organisations'], queryFn: () => unwrap(client.GET('/api/organisations')) });
   const filters = useFilters();
-  const left = new Set(organisations.data?.filter((o) => !o.countsInTotals).map((o) => o.login));
+  const left = useLeftOut();
   return (
     <Page title="Repositories" description="Activity, releases and CI state. Commits by bots, such as Renovate, do not count as activity by people.">
       <Loaded query={query}>
@@ -158,7 +170,7 @@ export function RepositoriesPage() {
             <>
               <FilterBar filters={filters} organisations={distinct(all.map((r) => r.organisation))}>
                 <Choice filters={filters} name="ci" label="CI state" all="All states" options={Object.entries(ciLabels).map(([value, [label]]) => ({ value, label }))} />
-                <Choice filters={filters} name="scope" label="Show" all="Everything" options={[{ value: 'counted', label: 'Only what counts in totals' }]} />
+                <Choice filters={filters} name="scope" label="Show" all="Everything" options={countedScope} />
               </FilterBar>
               <Text size="sm" role="status">{list.length} of {plural(all.length, 'repository', 'repositories')}</Text>
               <Table.ScrollContainer minWidth={860}>

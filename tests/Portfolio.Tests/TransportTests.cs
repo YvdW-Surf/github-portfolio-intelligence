@@ -58,6 +58,26 @@ public sealed class TransportTests
     }
 
     [Fact]
+    public async Task Secondary_limits_without_retry_after_wait_at_least_a_minute()
+    {
+        await Transport(new(Reply(HttpStatusCode.Forbidden, new { message = "You have exceeded a secondary rate limit" }), Good)).GetAsync(null, "user", Ct);
+        Assert.True(Assert.Single(clock.Waits) >= TimeSpan.FromMinutes(1));
+        clock.Waits.Clear();
+        var limited = Reply(HttpStatusCode.OK, new { errors = new[] { new { type = "RATE_LIMITED", message = "Slow down" } } });
+        Assert.Empty((await Transport(new(limited, Good)).QueryAsync("acme", "query", new { }, "test", Ct)).Errors);
+        Assert.True(Assert.Single(clock.Waits) >= TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task A_used_up_quota_waits_until_it_resets()
+    {
+        var reset = clock.GetUtcNow().AddMinutes(30).ToUnixTimeSeconds().ToString();
+        var empty = Reply(HttpStatusCode.Forbidden, new { message = "API rate limit exceeded" }, ("X-RateLimit-Limit", "5000"), ("X-RateLimit-Remaining", "0"), ("X-RateLimit-Reset", reset));
+        await Transport(new(empty, Good)).GetAsync(null, "user", Ct);
+        Assert.Equal(TimeSpan.FromSeconds(30 * 60 + 1), Assert.Single(clock.Waits));
+    }
+
+    [Fact]
     public async Task Requests_wait_for_the_next_hour_when_the_quota_is_almost_used()
     {
         var reset = clock.GetUtcNow().AddMinutes(20).ToUnixTimeSeconds().ToString();
