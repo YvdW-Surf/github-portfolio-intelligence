@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { client, unwrap, useChange, useDiscoveryReport, useProjects, useRelationships, useRepositories, type Relationship, type Repository } from '../api';
 import { CiLabel, Empty, ErrorMessage, Loaded, Page, ciLabels, formatDate, number, plural } from '../ui';
+import { ExportButton, isoDate } from '../csv';
 import { ViewsMenu } from '../views';
 import { HealthCell, bandLabels, bandOf, roleLabels, useHealth } from './HealthPages';
 
@@ -70,7 +71,14 @@ export function ProjectsPage() {
                 <Choice filters={filters} name="state" label="State" all="Open and closed" options={[{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} />
                 <Choice filters={filters} name="scope" label="Show" all="Everything" options={countedScope} />
               </FilterBar>
-              <Text size="sm" role="status">{list.length} of {plural(all.length, 'project')}</Text>
+              <Group justify="space-between">
+                <Text size="sm" role="status">{list.length} of {plural(all.length, 'project')}</Text>
+                <ExportButton name="projects" rows={list} columns={[
+                  ['Organisation', (p) => p.organisation], ['Number', (p) => p.number], ['Project', (p) => p.title], ['Private', (p) => p.isPrivate], ['Closed', (p) => p.isClosed],
+                  ['Cards', (p) => p.items], ['Archived cards', (p) => p.archivedItems], ['Repositories', (p) => p.repositories], ['Last change', (p) => isoDate(p.updatedAt)],
+                  ['Cards by status', (p) => p.statuses.filter((s) => s.items > 0).map((s) => `${s.name} ${s.items}`).join('; ')], ['Address', (p) => p.url],
+                ]} />
+              </Group>
               <Table.ScrollContainer minWidth={720}>
                 <Table verticalSpacing="sm">
                   <Table.Thead><Table.Tr><Table.Th>Project</Table.Th><Table.Th>Cards by status</Table.Th><Table.Th ta="right">Cards</Table.Th><Table.Th ta="right">Repositories</Table.Th><Table.Th>Last change</Table.Th></Table.Tr></Table.Thead>
@@ -126,7 +134,17 @@ export function RepositoriesPage({ canEdit }: { canEdit: boolean }) {
                 <Choice filters={filters} name="ci" label="CI state" all="All states" options={Object.entries(ciLabels).map(([value, [label]]) => ({ value, label }))} />
                 <Choice filters={filters} name="scope" label="Show" all="Everything" options={countedScope} />
               </FilterBar>
-              <Text size="sm" role="status">{list.length} of {plural(all.length, 'repository', 'repositories')}</Text>
+              <Group justify="space-between">
+                <Text size="sm" role="status">{list.length} of {plural(all.length, 'repository', 'repositories')}</Text>
+                <ExportButton name="repositories" rows={list} columns={[
+                  ['Organisation', (r) => r.organisation], ['Repository', (r) => r.name], ['Role', (r) => roleLabels[r.role]], ['Private', (r) => r.isPrivate], ['Archived', (r) => r.isArchived],
+                  ['Health', (r) => scores.get(r.id)?.score ?? null], ['Health incomplete', (r) => scores.get(r.id)?.isIncomplete ?? null], ['CI', (r) => r.ci],
+                  ['Last commit by a person', (r) => isoDate(r.lastHumanCommitAt)], ['Last commit', (r) => isoDate(r.lastCommitAt)],
+                  ['Latest release', (r) => r.latestRelease], ['Released', (r) => isoDate(r.latestReleaseAt)], ['Latest tag', (r) => r.latestTag],
+                  ['Open issues', (r) => r.openIssues], ['Open pull requests', (r) => r.openPullRequests], ['Projects', (r) => r.projects], ['Language', (r) => r.language],
+                  ['Not found since', (r) => isoDate(r.missingSince)], ['Address', (r) => r.url],
+                ]} />
+              </Group>
               <Table.ScrollContainer minWidth={980}>
                 <Table verticalSpacing="sm">
                   <Table.Thead><Table.Tr>
@@ -199,7 +217,10 @@ export function RelationshipsPage({ canEdit }: { canEdit: boolean }) {
               {all.length === 0
                 ? <Empty icon={IconTopologyStar3} title="No relationships found">They appear when boards contain issues from repositories, or when repositories are linked to a project.</Empty>
                 : <>
-                    <Text size="sm" role="status">{list.length} of {plural(all.length, 'relationship')}</Text>
+                    <Group justify="space-between">
+                      <Text size="sm" role="status">{list.length} of {plural(all.length, 'relationship')}</Text>
+                      <ExportButton name="relationships" rows={list} columns={[['Project', (r) => r.projectTitle], ['Repository', (r) => r.repositoryName], ['State', (r) => r.state]]} />
+                    </Group>
                     <Table.ScrollContainer minWidth={680}>
                       <Table verticalSpacing="sm">
                         <Table.Thead><Table.Tr><Table.Th>Project</Table.Th><Table.Th>Repository</Table.Th><Table.Th>State</Table.Th><Table.Th>Why</Table.Th>{canEdit && <Table.Th>Decision</Table.Th>}</Table.Tr></Table.Thead>

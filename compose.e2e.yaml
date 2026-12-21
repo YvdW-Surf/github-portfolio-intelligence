@@ -15,6 +15,10 @@ services:
       GitHub__ApiUrl: http://github:5091/
       # The tests start runs themselves.
       Sync__Automatic: "false"
+  # The test stack has throwaway data. It must not write dumps into the real backup folder, where a test dump
+  # would take the name of today's backup and stop the real one from being made.
+  backup:
+    profiles: [never]
   github:
     image: node:24-alpine
     command: ["node", "/fake-github.mjs"]

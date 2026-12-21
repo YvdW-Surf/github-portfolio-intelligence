@@ -35,6 +35,28 @@ services:
       start_period: 60s
       start_interval: 1s
 
+  # A dump every day at BACKUP_HOUR, kept for BACKUP_KEEP_DAYS days in BACKUP_PATH. See docs/DOCKER.md.
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: portfolio
+      PGUSER: portfolio
+      PGPASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+      TZ: ${TIME_ZONE:-Europe/Amsterdam}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ${BACKUP_PATH:-./backups}:/backups
+      - ./tools/backup.sh:/backup.sh:ro
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+
 volumes:
   database:
   keys:

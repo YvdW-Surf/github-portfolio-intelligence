@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { client, unwrap, useChange, useProjects, type FlowActivity, type FlowMetric, type LeftOut, type Mapping, type MetricQuality, type StatusCategory, type WeekCount } from '../api';
 import { Empty, ErrorMessage, Loaded, Page, formatDate, number, plural } from '../ui';
+import { ExportButton, isoDate } from '../csv';
 import { ViewsMenu } from '../views';
 import { HealthWeightsSection } from './HealthPages';
 
@@ -179,6 +180,16 @@ export function FlowItemsPage() {
       <Anchor component={Link} to={`/flow${filters.keep ? `?${filters.keep}` : ''}`}>Back to flow analytics</Anchor>
       <Loaded query={query}>
         {(rows) => rows.length === 0 ? <Empty icon={IconChartLine} title="No items">Nothing matches this figure and these filters.</Empty> : (
+          <>
+          <Group justify="space-between">
+            <Text size="sm" role="status">{plural(rows.length, 'item')}</Text>
+            <ExportButton name={`flow-${metric.toLowerCase()}`} rows={rows} columns={[
+              ['Item', (i) => i.title], ['Repository', (i) => i.repository], ['Status', (i) => i.status], ['Blocked', (i) => i.isBlocked], ['Type', (i) => i.workType],
+              ['Completed', (i) => isoDate(i.completedAt)], ['Bulk change', (i) => i.completedInBulk], ['Cycle days', (i) => i.cycleDays], ['Lead days', (i) => i.leadDays],
+              ['Age days', (i) => i.ageDays], ['Age is a minimum', (i) => i.ageIsMinimum], ['Left out', (i) => (i.leftOut ? leftOutLabels[i.leftOut] : null)],
+              ['Unmapped statuses', (i) => i.unmappedStatuses.join('; ')], ['Data quality', (i) => i.quality], ['Address', (i) => i.url],
+            ]} />
+          </Group>
           <Table.ScrollContainer minWidth={760}>
             <Table striped>
               <Table.Thead><Table.Tr><Table.Th>Item</Table.Th><Table.Th>Status</Table.Th><Table.Th>Type</Table.Th><Table.Th>Completed</Table.Th><Table.Th ta="right">Cycle</Table.Th><Table.Th ta="right">Lead</Table.Th><Table.Th ta="right">Age</Table.Th><Table.Th>Counts</Table.Th></Table.Tr></Table.Thead>
@@ -198,6 +209,7 @@ export function FlowItemsPage() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
+          </>
         )}
       </Loaded>
     </Page>

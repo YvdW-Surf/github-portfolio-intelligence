@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status on 2026-12-21: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is complete. Phase 5 is complete. Phase 6 is complete. Phase 7 is complete. Phase 8 is built and waits for approval.
+Status on 2026-12-21: Phases 0 and 1 are complete. The Phase 2 design is approved. Phase 3 is complete; item 3.1 is dropped, because the application uses a personal access token. Phase 4 is complete. Phase 5 is complete. Phase 6 is complete. Phase 7 is complete. Phase 8 is complete. Phase 9 is built and waits for approval.
 
 Evidence is in the [discovery report](PHASE1_DISCOVERY_REPORT.md). The design is in [architecture](ARCHITECTURE.md), [database](DATABASE.md), [metrics](METRICS.md) and [user interface](USER_INTERFACE.md).
 
@@ -105,11 +105,20 @@ State: built and tested with fixed examples, through the API and in the browser.
 - Speed: with about 8,000 board cards and 300 repositories, everything the Portfolio page asks for returns in about 0.3 seconds on a development machine. A test keeps this under three seconds, to allow for slower build machines.
 - Left for later: dragging widgets (they move with buttons, which also works with a keyboard) and views shared with others.
 
-### Phases 9 and 10
+### Phase 9: finalisation
+
+State: built and tested with fixed examples, through the API and in the browser.
+
+- **CSV export** on Projects, Repositories, Relationships and every item list. An export holds the rows the page shows, with its filters, so it follows access. Formula characters are escaped.
+- **Daily backup** by a `backup` service in Docker Compose, kept for 14 days. See [DOCKER.md](DOCKER.md#backup).
+- **Restore tested:** an automated test restores a backup over a changed database with the documented commands and checks every table, the audit log, the figures and saved views.
+- **Security review** in [SECURITY_REVIEW.md](SECURITY_REVIEW.md). One change: API answers are no longer kept in the browser's cache.
+- **Guides:** a [user guide](USER_GUIDE.md) for readers and editors. Installation, access and operation were already covered.
+
+### Phase 10
 
 | Phase | Items | Done when | Depends on |
 |---|---|---|---|
-| 9. Finalisation | CSV export, security review, remaining guides, backup and restore | Restore tested; exports follow filters and access | Phase 8 |
 | 10. Acceptance | Full test on real data | Acceptance report approved | Token with access to all organisations |
 
 ## Order and dependencies

@@ -314,3 +314,31 @@ test('a work item shows its periods per board and what is estimated', async () =
   expect(screen.getByText(/at least 12 days/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Open the project' }).getAttribute('href')).toBe('/projects/2');
 });
+
+test('CSV cells cannot run as formulas and keep commas, quotes and line breaks', async () => {
+  const { csvCell, toCsv } = await import('./csv');
+  expect(['=SUM(A1)', '+1', '-cmd', '@x', '\tx'].map(csvCell)).toEqual(["'=SUM(A1)", "'+1", "'-cmd", "'@x", "'\tx"]);
+  expect(csvCell(-3)).toBe('-3');
+  expect(csvCell('a, "b"\nc')).toBe('"a, ""b""\nc"');
+  expect(csvCell(null)).toBe('');
+  expect(toCsv([{ n: 'Café' }], [['Name', (r: { n: string }) => r.n]])).toBe('\uFEFFName\r\nCafé\r\n');
+});
+
+test('an export holds the rows the filters show, and nothing else', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/repositories'] = { body: [repository, { ...repository, id: 3, name: 'web', ci: 'Passing' }] };
+  routes['GET /api/repository-health'] = { body: [] };
+  let blob: Blob | undefined;
+  URL.createObjectURL = (b: Blob) => { blob = b; return 'blob:x'; };
+  URL.revokeObjectURL = () => {};
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  open('/repositories?ci=Failing');
+  await userEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+  expect(click).toHaveBeenCalled();
+  const lines = (await blob!.text()).replace('\uFEFF', '').trim().split('\r\n');
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/^Organisation,Repository,Role/);
+  expect(lines[1]).toMatch(/^acme,api,Code,no,no,,,Failing,/);
+  click.mockRestore();
+});
