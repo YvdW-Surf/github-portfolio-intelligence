@@ -298,7 +298,7 @@ erDiagram
 | Roles, UserRoles | `role` on the user | Three fixed roles |
 | Global, organisation and project settings | `setting` with a scope | One way to handle overrides |
 | MetricSnapshots | Left out | Calculated on request; see [ARCHITECTURE.md](ARCHITECTURE.md#2-main-decisions) |
-| `sync_checkpoint` table | Checkpoint columns: `issues_read_at` and `pull_requests_read_at` on `repository`, `items_read_for` on `project`, `history_read_for` on `project_item` | Each repository, board and card continues from its own point. Built in phase 5 |
+| `sync_checkpoint` table | Checkpoint columns: `issues_read_at`, `pull_requests_read_at` and `workflows_read_at` on `repository`, `items_read_for` on `project`, `history_read_for` on `project_item` | Each repository, board and card continues from its own point. Built in phase 5 |
 | `event_record.data`, `event_type` | Columns for the old and new status | Status changes are the only kind of event so far; plain columns are easier to query |
 | `scope` column on `status_mapping` and `classification_rule` | `organisation_id` and `project_id`, both empty for the whole portfolio | Real foreign keys; a check allows at most one. Built in phase 6 |
 | `classification_rule` matching a project field | Issue type and labels only | The synchronisation reads only the Status field. Can be added when a team needs it |

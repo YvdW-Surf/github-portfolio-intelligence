@@ -117,7 +117,7 @@ The score is 100 × (weights of indicators met) ÷ (weights of indicators that a
 | Release available | off | – | – | off |
 
 - These weights are starting values and can be changed.
-- A commit scores full points below the warning age (5 months), half until the critical age (7 months) and none after that.
+- A commit scores full points below the warning age (5 months), half until the critical age (7 months) and none after that. Only commits by people count: when the last 30 commits on the default branch were all made by bots, such as Renovate, the indicator is not met.
 - **Unknown is not a failure.** An indicator without data is left out, and the score is marked as incomplete.
 - A successful workflow run on the default branch is judged by the same ages as a commit.
 - Planning and archived repositories get no score. Planning activity is visible in its tickets.
@@ -128,9 +128,9 @@ The score is 100 × (weights of indicators met) ÷ (weights of indicators that a
 
 | Indicator | Not met | Unknown, so left out |
 |---|---|---|
-| Recent commit | The repository is empty, or the commit is older than the critical age | The last commit could not be read |
-| Own workflows passing | No workflows of its own, no runs on the default branch, or a failing run | A run in progress, a cancelled run, or a result that could not be read |
-| Recent successful workflow | No workflows of its own, or no successful run seen | – |
+| Recent commit | The repository is empty, the last commit by a person is older than the critical age, or the last 30 commits were all by bots | The last commit could not be read |
+| Own workflows passing | No workflows of its own, no runs on the default branch, or a failing run | Workflows never read, a run in progress, a cancelled run, or a result that could not be read |
+| Recent successful workflow | No workflows of its own, or no successful run seen | Workflows or runs never read |
 | Related to a project | No confirmed relationship with a project the reader can see | – |
 | Release available | No published release | – |
 

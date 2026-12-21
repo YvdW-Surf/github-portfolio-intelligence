@@ -24,8 +24,11 @@ public class HealthRule
 public sealed record IndicatorWeight(int Weight, bool IsEnabled);
 
 /// <summary>What is known about a repository. Empty values are unknown.</summary>
+/// <param name="LastCommitAt">Any commit on the default branch, also by bots.</param>
+/// <param name="LastHumanCommitAt">Within the last 30 commits; empty when those were all made by bots.</param>
+/// <param name="Ci">Empty when the workflows have never been read.</param>
 public sealed record HealthFacts(
-    RepositoryRole Role, bool IsArchived, bool IsEmpty, DateTimeOffset? LastCommitAt,
+    RepositoryRole Role, bool IsArchived, bool IsEmpty, DateTimeOffset? LastCommitAt, DateTimeOffset? LastHumanCommitAt,
     CiState? Ci, bool HasOwnWorkflows, DateTimeOffset? LastSuccessfulRunAt,
     int RelatedProjects, bool HasRelease);
 
@@ -94,8 +97,10 @@ public static class Health
 
     private static (IndicatorResult, string) Judge(HealthIndicator indicator, HealthFacts f, HealthThresholds t, DateTimeOffset now) => indicator switch
     {
+        // Commits by bots, such as Renovate, keep an abandoned repository busy; only people count.
         HealthIndicator.RecentCommit => f.IsEmpty ? (IndicatorResult.NotMet, "The repository has no commits.")
-            : f.LastCommitAt is { } commit ? Age(commit, t, now, "Last commit on the default branch")
+            : f.LastHumanCommitAt is { } commit ? Age(commit, t, now, "Last commit by a person on the default branch")
+            : f.LastCommitAt is not null ? (IndicatorResult.NotMet, "The last 30 commits on the default branch were all made by bots, such as Renovate.")
             : (IndicatorResult.Unknown, "The last commit could not be read."),
         HealthIndicator.CiPassing => f.Ci switch
         {
@@ -108,8 +113,10 @@ public static class Health
             CiState.Cancelled => (IndicatorResult.Unknown, "The latest run was cancelled, so it says nothing about the code."),
             _ => (IndicatorResult.Unknown, "The latest result could not be read."),
         },
-        HealthIndicator.RecentSuccessfulRun => !f.HasOwnWorkflows ? (IndicatorResult.NotMet, "The repository has no workflows of its own.")
+        HealthIndicator.RecentSuccessfulRun => f.Ci is null ? (IndicatorResult.Unknown, "Workflows have not been read.")
+            : !f.HasOwnWorkflows ? (IndicatorResult.NotMet, "The repository has no workflows of its own.")
             : f.LastSuccessfulRunAt is { } run ? Age(run, t, now, "Last successful run on the default branch")
+            : f.Ci == CiState.Unknown ? (IndicatorResult.Unknown, "The runs could not be read.")
             : (IndicatorResult.NotMet, "No successful run on the default branch has been seen."),
         HealthIndicator.RelatedToProject => f.RelatedProjects > 0
             ? (IndicatorResult.Met, f.RelatedProjects == 1 ? "Belongs to 1 project." : $"Belongs to {f.RelatedProjects} projects.")

@@ -810,6 +810,10 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("url");
 
+                    b.Property<DateTimeOffset?>("WorkflowsReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("workflows_read_at");
+
                     b.HasKey("Id")
                         .HasName("pk_repository");
 

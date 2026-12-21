@@ -35,6 +35,8 @@ public class Repository : IOrganisationData
     public DateTimeOffset? MissingSince { get; set; }
     /// <summary>Checkpoint: start of the last run that read its issues without problems. Later runs read only what changed since.</summary>
     public DateTimeOffset? IssuesReadAt { get; set; }
+    /// <summary>Start of the last run that read its workflows. Empty until then, so missing workflows are unknown rather than absent.</summary>
+    public DateTimeOffset? WorkflowsReadAt { get; set; }
     /// <summary>Checkpoint for pull requests, as for issues.</summary>
     public DateTimeOffset? PullRequestsReadAt { get; set; }
 

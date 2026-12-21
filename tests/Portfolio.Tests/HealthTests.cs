@@ -12,7 +12,7 @@ public sealed class HealthScoreTests
     private static readonly HealthThresholds Months = new(5, 7);
 
     private static HealthFacts Code(DateTimeOffset? commit = null, CiState? ci = CiState.Passing, DateTimeOffset? success = null, int projects = 1, bool release = false) =>
-        new(RepositoryRole.Code, false, false, commit ?? Now.AddDays(-3), ci, ci is not CiState.NoWorkflow, success ?? Now.AddDays(-3), projects, release);
+        new(RepositoryRole.Code, false, false, commit ?? Now.AddDays(-3), commit ?? Now.AddDays(-3), ci, ci is not CiState.NoWorkflow, success ?? Now.AddDays(-3), projects, release);
 
     private static HealthScore Score(HealthFacts facts, params HealthRule[] rules) =>
         Health.Score(facts, i => Health.Resolve(rules, 7, facts.Role, i), Months, Now);
@@ -43,7 +43,7 @@ public sealed class HealthScoreTests
         Assert.Equal((100, true, 70), (score.Score, score.IsIncomplete, score.Possible));
         var failing = Score(Code(ci: CiState.Failing));
         Assert.Equal((70, false), (failing.Score, failing.IsIncomplete));
-        var nothing = Score(new HealthFacts(RepositoryRole.Fork, false, false, null, null, false, null, 0, false));
+        var nothing = Score(new HealthFacts(RepositoryRole.Fork, false, false, null, null, null, false, null, 0, false));
         Assert.Equal((null, true), (nothing.Score, nothing.IsIncomplete));
     }
 
@@ -61,6 +61,28 @@ public sealed class HealthScoreTests
     }
 
     [Fact]
+    public void Only_commits_by_people_count()
+    {
+        // Renovate committed yesterday; the last person five months and a half ago.
+        var bots = Score(Code() with { LastHumanCommitAt = Now.AddMonths(-6) });
+        Assert.Equal((80, IndicatorResult.Partly), (bots.Score, bots.Lines[0].Result));
+        var onlyBots = Score(Code() with { LastHumanCommitAt = null });
+        Assert.Equal((60, IndicatorResult.NotMet), (onlyBots.Score, onlyBots.Lines[0].Result));
+        Assert.Contains("bots", onlyBots.Lines[0].Explanation);
+    }
+
+    [Fact]
+    public void Workflows_or_runs_that_were_never_read_are_unknown_not_missing()
+    {
+        // Workflows never read: both CI indicators are left out, 50 of 50.
+        var unread = Score(Code(ci: null) with { HasOwnWorkflows = false, LastSuccessfulRunAt = null });
+        Assert.Equal((100, true, 50), (unread.Score, unread.IsIncomplete, unread.Possible));
+        // Runs never read: no success seen, but that is unknown too.
+        var runs = Score(Code(ci: CiState.Unknown) with { LastSuccessfulRunAt = null });
+        Assert.Equal((100, true, 50), (runs.Score, runs.IsIncomplete, runs.Possible));
+    }
+
+    [Fact]
     public void Planning_and_archived_repositories_get_no_score()
     {
         Assert.Null(Score(Code() with { Role = RepositoryRole.Planning }).Score);
@@ -72,7 +94,7 @@ public sealed class HealthScoreTests
     {
         var none = Score(Code(ci: CiState.NoWorkflow, projects: 0));
         Assert.Equal((40, false), (none.Score, none.IsIncomplete));
-        Assert.Equal(0, Score(new HealthFacts(RepositoryRole.Infrastructure, false, true, null, CiState.NoWorkflow, false, null, 0, false)).Score);
+        Assert.Equal(0, Score(new HealthFacts(RepositoryRole.Infrastructure, false, true, null, null, CiState.NoWorkflow, false, null, 0, false)).Score);
     }
 
     [Fact]
@@ -129,6 +151,12 @@ public sealed class HealthTests(PostgresServer postgres) : DiscoveryTest(postgre
         var (_, editor) = await app.UserAsync(admin, "editor-one", Role.Editor);
         await GrantAsync("editor-one", new AccessGrant(acme, false));
 
+        // Without a role set by hand, the synchronisation keeps the suggestion up to date.
+        GitHub.Repos.Single(r => r.Name == "docs").Fork = true;
+        await SyncAsync(full: true);
+        Assert.Equal(RepositoryRole.Fork, (await HealthAsync(admin)).Single(h => h.RepositoryId == docs).Role);
+        GitHub.Repos.Single(r => r.Name == "docs").Fork = false;
+
         var set = await Put(editor, $"/api/repositories/{docs}/role", new SetRepositoryRole(RepositoryRole.Planning));
         set.EnsureSuccessStatusCode();
         await SyncAsync(full: true);
@@ -144,6 +172,25 @@ public sealed class HealthTests(PostgresServer postgres) : DiscoveryTest(postgre
         // A private repository is not found without private access.
         var secret = await RepositoryAsync("secret");
         Assert.Equal(HttpStatusCode.NotFound, (await Put(editor, $"/api/repositories/{secret}/role", new SetRepositoryRole(RepositoryRole.Planning))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Workflows_that_could_not_be_read_make_the_score_incomplete_instead_of_lower()
+    {
+        await ConnectAsync();
+        GitHub.Failing.Add("acme/docs workflows");
+        await SyncAsync();
+        var id = await RepositoryAsync("docs");
+        var unread = (await HealthAsync(admin)).Single(h => h.RepositoryId == id);
+        // Recent commit 40 of 40, no project 0 of 10; both CI indicators are left out.
+        Assert.Equal((80, true, 50), (unread.Score, unread.IsIncomplete, unread.Possible));
+        Assert.Equal(IndicatorResult.Unknown, unread.Lines.Single(l => l.Indicator == HealthIndicator.CiPassing).Result);
+
+        // Once read, a repository without workflows fails both CI indicators.
+        GitHub.Failing.Clear();
+        await SyncAsync(full: true);
+        var read = (await HealthAsync(admin)).Single(h => h.RepositoryId == id);
+        Assert.Equal((40, false), (read.Score, read.IsIncomplete));
     }
 
     [Fact]

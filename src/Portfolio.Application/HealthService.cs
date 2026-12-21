@@ -116,7 +116,7 @@ public class HealthService(IPortfolioDb db, TimeProvider clock)
             var warning = int.Parse(SettingCatalogue.Resolve(SettingCatalogue.Find(SettingCatalogue.StaleWarningMonths)!, settings, r.OrganisationId));
             var critical = Math.Max(warning, int.Parse(SettingCatalogue.Resolve(SettingCatalogue.Find(SettingCatalogue.StaleCriticalMonths)!, settings, r.OrganisationId)));
             var own = byRepository[r.Id].ToList();
-            var facts = new HealthFacts(r.Role, r.IsArchived, r.IsEmpty, r.LastCommitAt, Ci.OfRepository(own), own.Count > 0,
+            var facts = new HealthFacts(r.Role, r.IsArchived, r.IsEmpty, r.LastCommitAt, r.LastHumanCommitAt, r.WorkflowsReadAt is null ? null : Ci.OfRepository(own), own.Count > 0,
                 lastSuccess.TryGetValue(r.Id, out var at) ? at : null, related.GetValueOrDefault(r.Id), released.Contains(r.Id));
             var score = Health.Score(facts, i => Health.Resolve(rules, r.OrganisationId, r.Role, i), new(warning, critical), now);
             return new RepositoryHealthView(r.Id, r.Role, r.RoleSetBy is not null, score.Score, score.IsIncomplete, score.NoScore, score.Earned, score.Possible, warning, critical, score.Lines);
