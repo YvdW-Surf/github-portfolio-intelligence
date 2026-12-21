@@ -54,6 +54,7 @@ Time is measured in calendar days, including weekends. Dates are stored in UTC a
 - **Median first.** Cycle times are very uneven: in the test the average was 58 days against a median of 9. The median is the main figure, with the average beside it.
 - **Percentiles** (85th and 95th) appear from 20 items. Below 5 items, only the individual items are shown.
 - **Return to TO DO:** the clock keeps running from the first WIP entry.
+- **Unknown start on one board:** when one board first saw the item already in WIP, a known WIP start on another board still counts if it lies before that moment.
 - **Work type** comes from the GitHub issue type, then a project field, then labels.
 - **Blocked** means a blocked status or a configured label. A configured field, a manual mark and GitHub's "blocked by" relation can be added later. Inactivity alone never means blocked.
 - **Flow efficiency of an issue on several boards** is left out and named, because active time on different boards cannot be combined.
@@ -68,7 +69,7 @@ Time is measured in calendar days, including weekends. Dates are stored in UTC a
 
 | At portfolio level | Rule |
 |---|---|
-| Completed | DONE on every open board it is on, at the moment the last of them reached DONE |
+| Completed | DONE on every open board it is on, at the moment the last of them reached DONE. An archived card, or a card on a closed board, does not count |
 | In progress | Not completed, and WIP on at least one board |
 | Cycle time start | First entry into WIP on any board |
 | Blocked | Blocked on at least one board |
@@ -87,7 +88,9 @@ Project figures therefore do not add up to the portfolio figure. The interface e
 | Incomplete | Coverage is below 70% |
 | Unavailable | No usable items |
 
-**Coverage** is the share of completed items that could be used. In the test, cycle time covered 358 of 574 items (**62%**), so it would be shown as Incomplete:
+**Coverage** is the share of completed items that could be used. An item that was already DONE when first seen has an unknown completion time; it counts against coverage only in the period in which it was first seen.
+
+**Data quality** of a figure comes from the periods it uses, from the first entry into WIP to completion. An estimate before that, such as the status a card had when first seen, does not lower it. In the test, cycle time covered 358 of 574 items (**62%**), so it would be shown as Incomplete:
 
 | Reason | Items |
 |---|---:|

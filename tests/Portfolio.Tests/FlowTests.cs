@@ -58,16 +58,20 @@ public sealed class FlowTests(PostgresServer postgres) : DiscoveryTest(postgres)
         // Organisation level: I_1 is still TO DO on the hidden board, so only I_2 is completed.
         var organisation = await FlowAsync(admin, $"&organisation={acme}");
         Assert.Equal((false, 1, 0), (organisation.IsProjectLevel, organisation.Report.Completed, organisation.Report.Unmapped));
-        // Project level: each board on its own. The secret issue was DONE when first seen, so its completion time is unknown.
+        // Project level: each board on its own. Every time used comes from GitHub history.
         var project = await FlowAsync(admin, $"&project={roadmap}");
-        Assert.Equal((true, 2, 2, 3), (project.IsProjectLevel, project.Report.Completed, project.Report.CycleCoverage.Used, project.Report.CycleCoverage.Total));
-        Assert.Equal(MetricQuality.Incomplete, project.Report.CycleQuality);
-        Assert.Equal(1, project.Report.CycleCoverage.Reasons[LeftOut.UnknownCompletion]);
+        Assert.Equal((true, 2, 2, 2), (project.IsProjectLevel, project.Report.Completed, project.Report.CycleCoverage.Used, project.Report.CycleCoverage.Total));
+        Assert.Equal(MetricQuality.GitHubHistory, project.Report.CycleQuality);
         Assert.Equal(1, project.Report.Throughput.Single(w => w.Week == new DateOnly(2026, 11, 23)).Count);
+        // The secret issue was DONE when first seen on 1 November, so its completion time is unknown. It counts against coverage only in a period with that day.
+        var withFirstSeen = await Get<FlowView>(admin, $"/api/flow?from=2026-10-26&to=2026-12-06&project={roadmap}");
+        Assert.Equal((2, 3, MetricQuality.Incomplete), (withFirstSeen.Report.CycleCoverage.Used, withFirstSeen.Report.CycleCoverage.Total, withFirstSeen.Report.CycleQuality));
+        Assert.Equal(1, withFirstSeen.Report.CycleCoverage.Reasons[LeftOut.UnknownCompletion]);
 
-        var items = await Get<List<FlowItemView>>(admin, $"/api/flow/items?metric=CycleTime&project={roadmap}&{Period}");
+        var items = await Get<List<FlowItemView>>(admin, $"/api/flow/items?metric=CycleTime&project={roadmap}&from=2026-10-26&to=2026-12-06");
         Assert.Equal([8.0, 5.0], items.Where(i => i.LeftOut is null).Select(i => i.CycleDays!.Value).Order().Reverse());
         Assert.Equal(("Hidden title", LeftOut.UnknownCompletion), (items[^1].Title, items[^1].LeftOut!.Value));
+        Assert.Equal(2, (await Get<List<FlowItemView>>(admin, $"/api/flow/items?metric=CycleTime&project={roadmap}&{Period}")).Count);
 
         // A project can map a status differently, and return to what it inherits.
         (await Put(editor, "/api/statuses", new SaveStatuses(null, roadmap, [new("done", StatusCategory.Wip, FlowActivity.Waiting)]))).EnsureSuccessStatusCode();
@@ -76,6 +80,22 @@ public sealed class FlowTests(PostgresServer postgres) : DiscoveryTest(postgres)
         Assert.Equal((new Mapping(StatusCategory.Wip, FlowActivity.Waiting), new Mapping(StatusCategory.Done, null), MappingLevel.Organisation), (own.Own!, own.Inherited!, own.InheritedFrom!.Value));
         (await Put(editor, "/api/statuses", new SaveStatuses(null, roadmap, [new("done", null, null)]))).EnsureSuccessStatusCode();
         Assert.Equal(2, (await FlowAsync(admin, $"&project={roadmap}")).Report.Completed);
+
+        // An archived card no longer holds back completion: I_1 is now completed at organisation level too.
+        GitHub.Boards[1].Cards[0] = GitHub.Boards[1].Cards[0] with { Archived = true, Updated = DateTimeOffset.UtcNow };
+        GitHub.Boards[1].Updated = DateTimeOffset.UtcNow;
+        await SyncAsync();
+        Assert.Equal(2, (await FlowAsync(admin, $"&organisation={acme}")).Report.Completed);
+    }
+
+    [Fact]
+    public async Task A_period_must_be_reasonable()
+    {
+        await PrepareAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/api/flow?from=1999-12-31&to=2000-02-01", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/api/flow?from=2020-01-01&to=2026-12-01", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/api/flow/items?metric=Completed&from=0001-01-01", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/flow?from=2022-01-01&to=2026-12-01", Ct)).StatusCode);
     }
 
     [Fact]
@@ -95,6 +115,14 @@ public sealed class FlowTests(PostgresServer postgres) : DiscoveryTest(postgres)
 
         (await Put(admin, "/api/statuses", new SaveStatuses(null, null, Usual))).EnsureSuccessStatusCode();
         Assert.Equal(1, (await FlowAsync(viewer)).Report.Completed);
+
+        // Without private access, the organisation's level is read-only: it also applies to private boards. A public project can be mapped.
+        var (_, publicEditor) = await app.UserAsync(admin, "editor-two", Role.Editor);
+        await GrantAsync("editor-two", new AccessGrant(acme, false));
+        Assert.False((await Get<StatusLevelView>(publicEditor, $"/api/statuses?organisationId={acme}")).CanEdit);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Put(publicEditor, "/api/statuses", new SaveStatuses(acme, null, Usual))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(publicEditor, "/api/rules", new NewRule(acme, null, RulePurpose.Blocked, RuleMatch.Label, "blocked", null, 1))).StatusCode);
+        (await Put(publicEditor, "/api/statuses", new SaveStatuses(null, roadmap, Usual))).EnsureSuccessStatusCode();
         var inherited = (await Get<StatusLevelView>(viewer, $"/api/statuses?organisationId={acme}")).Statuses.Single(s => s.Key == "done");
         Assert.Equal((null, MappingLevel.Portfolio), (inherited.Own, inherited.InheritedFrom!.Value));
     }

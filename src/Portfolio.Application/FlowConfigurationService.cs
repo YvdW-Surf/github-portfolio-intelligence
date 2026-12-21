@@ -169,8 +169,11 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
         if (organisationId is not null)
         {
             if (!scope.Organisations.Contains(organisationId.Value)) throw new RuleException("Organisation not found.", RuleError.NotFound);
+            // The organisation's level also applies to its private boards, so changing it needs access to those.
+            var seesEverything = scope.WithPrivate.Contains(organisationId.Value);
+            if (edit && !seesEverything) throw new RuleException("Changing the organisation's mapping and rules needs access to its private data, because they also apply to its private boards. Choose a project instead.", RuleError.Forbidden);
             var login = await db.Organisations.AsNoTracking().Where(o => o.Id == organisationId).Select(o => o.Login).SingleAsync(ct);
-            return (MappingLevel.Organisation, login, null, true);
+            return (MappingLevel.Organisation, login, null, seesEverything);
         }
         if (edit && !isAdministrator) throw new RuleException("Only administrators change the mapping of the whole portfolio, because it also applies to organisations you may not see.", RuleError.Forbidden);
         return (MappingLevel.Portfolio, "All organisations", null, isAdministrator);

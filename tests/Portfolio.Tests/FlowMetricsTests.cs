@@ -42,7 +42,7 @@ public class FlowMetricsTests
     [Fact]
     public void Status_names_share_a_key_and_have_suggestions()
     {
-        Assert.Equal(["done", "done", "in progress"], new[] { "✅ Done", "  DONE ", "🚧  In   Progress" }.Select(StatusKeys.Of));
+        Assert.Equal(["done", "done", "in progress", "🟢", "🔴 🔴"], new[] { "✅ Done", "  DONE ", "🚧  In   Progress", "🟢", " 🔴  🔴 " }.Select(StatusKeys.Of));
         Assert.Equal(new Mapping(StatusCategory.Wip, FlowActivity.Waiting), StatusKeys.Suggest("delivered"));
         Assert.Equal(new Mapping(StatusCategory.Done, null), StatusKeys.Suggest("done"));
         Assert.Equal(new Mapping(StatusCategory.ToDo, null), StatusKeys.Suggest("backlog"));
@@ -170,6 +170,37 @@ public class FlowMetricsTests
         var item = Evaluate(Issue(Card(("In progress", -1), ("Done", 0))));
         var report = FlowMetrics.Report([item], Options);
         Assert.Equal(1, report.Throughput.Single(w => w.Week == new DateOnly(2026, 11, 2)).Count);
+    }
+
+    [Fact]
+    public void An_item_already_done_when_first_seen_lowers_coverage_only_in_the_period_it_was_first_seen()
+    {
+        var seenDone = Evaluate(Issue(Card(1, true, true, ("Done", 20))));
+        var used = Evaluate(Issue(Card(("In progress", 1), ("Done", 21))));
+        Assert.Equal((1, 2), (FlowMetrics.Report([used, seenDone], Options).CycleCoverage.Used, FlowMetrics.Report([used, seenDone], Options).CycleCoverage.Total));
+        // A later period does not count it again.
+        var later = Options with { From = T0.AddDays(30), To = Now };
+        Assert.Equal(0, FlowMetrics.Report([seenDone], later).CycleCoverage.Total);
+    }
+
+    [Fact]
+    public void Quality_comes_from_the_periods_a_figure_uses()
+    {
+        // First seen in To do (an estimate), then moved by GitHub-recorded changes.
+        var item = Evaluate(Issue(Card(1, true, true, ("To do", 0), ("In progress", 3), ("Done", 6))));
+        Assert.Equal((DataQuality.GitHubHistory, 3.0), (item.Quality, item.CycleDays!.Value));
+        Assert.Equal(DataQuality.Estimated, Evaluate(Issue(Card(1, true, true, ("In progress", 0), ("Done", 6)))).Quality);
+    }
+
+    [Fact]
+    public void A_known_start_counts_when_it_lies_before_another_board_first_saw_the_item_in_wip()
+    {
+        var a = Card(1, true, false, ("In progress", 2), ("Done", 9));
+        var later = Card(2, true, true, ("In progress", 5), ("Done", 8));
+        Assert.Equal(7.0, Evaluate(Issue(a, later)).CycleDays);
+        // Seen in WIP before the known start: that board may have started earlier, so the start is unknown.
+        var earlier = Card(2, true, true, ("In progress", 1), ("Done", 8));
+        Assert.Equal(LeftOut.UnknownStart, Evaluate(Issue(a, earlier)).CycleLeftOut);
     }
 
     [Fact]

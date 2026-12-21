@@ -3,7 +3,7 @@ namespace Portfolio.Domain;
 /// <summary>One stretch of time a card spent in one status. See <see cref="StatusPeriod"/>.</summary>
 public sealed record FlowPeriod(string? Status, DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, bool StartIsKnown, DataQuality Quality);
 
-/// <param name="IsOpen">The board is open and the card is on it. A closed board does not hold back completion at portfolio level.</param>
+/// <param name="IsOpen">The board is open and the card is on it, not archived. A closed board or an archived card does not hold back completion at portfolio level.</param>
 public sealed record FlowCard(long CardId, long ProjectId, long OrganisationId, bool IsOpen, IReadOnlyList<FlowPeriod> Periods);
 
 public sealed record FlowIssue(long WorkItemId, string Title, string? Url, string? Repository, DateTimeOffset CreatedAt, bool CreatedAtUnreliable,
@@ -38,6 +38,12 @@ public sealed record ItemFlow(FlowIssue Issue, string WorkType, string? CurrentS
 {
     public bool IsUsable => UnmappedStatuses.Count == 0 && !IsExcluded;
     public bool InProgress => IsUsable && Category == StatusCategory.Wip && Issue.State == WorkItemState.Open;
+
+    /// <summary>
+    /// Already done when first seen, so the completion time is unknown; it lies before that moment. Such an item counts against coverage
+    /// only in the period in which it was first seen, not in every period after it.
+    /// </summary>
+    public bool UnknownCompletionIn(DateTimeOffset from, DateTimeOffset to) => IsUsable && IsDone && CompletedAt is null && EarliestSeen is { } seen && seen >= from && seen < to;
     /// <summary>Days in WIP until now. With an unknown start, at least this many.</summary>
     public double? AgeDays(DateTimeOffset now) => !InProgress ? null : (WipStart ?? EarliestSeen) is { } start ? (now - start).TotalDays : null;
 }
@@ -112,8 +118,11 @@ public static class FlowMetrics
 
         // The clock starts at the first entry into WIP on any board, before completion.
         var starts = cards.Where(c => c.WipIndex is not null && (completedAt is null || c.WipStart is null || c.WipStart <= completedAt)).ToList();
-        var startKnown = starts.Count > 0 && starts.All(c => c.WipStart is not null);
-        DateTimeOffset? wipStart = startKnown ? starts.Min(c => c.WipStart) : null;
+        // A card first seen already in WIP may have entered it earlier. A known start still counts when it lies before that card was first seen.
+        var known = starts.Select(c => c.WipStart).OfType<DateTimeOffset>().ToList();
+        var firstSeenInWip = starts.Where(c => c.WipStart is null).Select(c => c.Periods[c.WipIndex!.Value].Period.StartedAt).ToList();
+        var startKnown = known.Count > 0 && firstSeenInWip.All(seen => seen is not null && known.Min() <= seen);
+        DateTimeOffset? wipStart = startKnown ? known.Min() : null;
         var earliest = cards.SelectMany(c => c.Card.Periods).Select(p => p.StartedAt).Where(s => s is not null).Min();
 
         LeftOut? cycleLeftOut = !issue.IsUsable(unmapped, excluded) ? Reason(unmapped, excluded)
@@ -144,12 +153,20 @@ public static class FlowMetrics
         var blockedByRule = rules.IsBlocked(issue);
         var blockedNow = issue.State == WorkItemState.Open && !done && (blockedByRule || cards.Any(c => c.Activity == FlowActivity.Blocked));
         var blockedDays = cards.Max(c => (double?)c.Periods.Where(p => p.Mapping?.Activity == FlowActivity.Blocked).Sum(p => Days(p.Period, options.Now))) ?? 0;
-        var quality = cards.SelectMany(c => c.Card.Periods).Select(p => p.Quality).DefaultIfEmpty(DataQuality.Estimated).Max();
+        // Only the periods the figures use: from the first entry into WIP, or completion, onwards. Earlier estimates do not matter.
+        var quality = cards.SelectMany(UsedPeriods).Select(p => p.Quality).DefaultIfEmpty(DataQuality.Estimated).Max();
         var inBulk = completedAt is { } at && bulk is not null && counted.Any(c => c.CompletedAt == at && bulk.Contains((c.Card.ProjectId, at)));
 
         var spans = cards.SelectMany(c => c.Periods.Where(p => p.Mapping?.Category == StatusCategory.Wip && p.Period.StartedAt is not null).Select(p => (p.Period.StartedAt!.Value, p.Period.EndedAt))).ToList();
         return new(issue, rules.WorkType(issue), current?.Status, current?.Category, current?.Activity, blockedNow, unmapped, excluded,
             done, completedAt, wipStart, earliest, cycle, cycleLeftOut, lead, leadLeftOut, active, efficiencyLeftOut, blockedDays, quality, inBulk, spans);
+    }
+
+    private static IEnumerable<FlowPeriod> UsedPeriods(CardFlow c)
+    {
+        var from = c.WipIndex ?? c.DoneIndex ?? Math.Max(0, c.Periods.Count - 1);
+        var to = c.DoneIndex ?? c.Periods.Count - 1;
+        return c.Periods.Skip(from).Take(to - from + 1).Select(p => p.Period);
     }
 
     private static bool IsUsable(this FlowIssue _, IReadOnlyList<string> unmapped, bool excluded) => unmapped.Count == 0 && !excluded;
@@ -234,7 +251,7 @@ public static class FlowMetrics
         var usable = items.Where(i => i.IsUsable).ToList();
         var completed = usable.Where(i => i.CompletedAt is { } at && at >= options.From && at < options.To).ToList();
         // Completed items whose completion time is unknown cannot be placed in a period, but cycle time coverage names them.
-        var unknownCompletion = usable.Count(i => i.IsDone && i.CompletedAt is null && (i.EarliestSeen is null || i.EarliestSeen < options.To));
+        var unknownCompletion = usable.Count(i => i.UnknownCompletionIn(options.From, options.To));
 
         var throughput = weeks.Select(w => new WeekCount(w, completed.Count(i => WeekOf(i.CompletedAt!.Value, options.Zone) == w),
             completed.Count(i => i.CompletedInBulk && WeekOf(i.CompletedAt!.Value, options.Zone) == w))).ToList();

@@ -76,7 +76,9 @@ function Figure({ label, value, detail, to }: { label: string; value: string; de
 function WeekChart({ title, weeks, color, unit, bulk }: { title: string; weeks: WeekCount[]; color: string; unit: string; bulk?: boolean }) {
   const [shown, setShown] = useState<WeekCount | null>(null);
   const max = Math.max(1, ...weeks.map((w) => w.count));
-  const width = 640, height = 160, gap = 2, bar = Math.max(4, (width - gap * weeks.length) / Math.max(1, weeks.length));
+  // Many weeks get thinner bars without gaps, so the latest weeks stay inside the chart.
+  const width = 640, height = 160, gap = weeks.length > 80 ? 0 : 2, bar = (width - gap * weeks.length) / Math.max(1, weeks.length);
+  const labelEvery = Math.max(4, Math.ceil(weeks.length / 8));
   const id = title.replace(/\W/g, '');
   const hasBulk = bulk && weeks.some((w) => w.inBulk > 0);
   return (
@@ -95,9 +97,9 @@ function WeekChart({ title, weeks, color, unit, bulk }: { title: string; weeks: 
           return (
             <g key={w.week} onMouseEnter={() => setShown(w)} onFocus={() => setShown(w)} tabIndex={0} aria-label={`Week of ${w.week}: ${w.count}`}>
               <rect x={x} y={0} width={bar} height={height} fill="transparent" />
-              {h > 0 && <rect x={x} y={height - h} width={bar} height={h - b} rx={2} fill={color} />}
+              {h > 0 && <rect x={x} y={height - h} width={bar} height={h - b} rx={bar > 6 ? 2 : 0} fill={color} />}
               {b > 0 && <rect x={x} y={height - b} width={bar} height={b} fill={`url(#${id}-hatch)`} />}
-              {(i === 0 || i === weeks.length - 1 || i % 4 === 0) && <text x={x + bar / 2} y={height + 14} textAnchor="middle" fontSize="11" fill="var(--mantine-color-dimmed)">{w.week.slice(5)}</text>}
+              {(i === 0 || i === weeks.length - 1 || (i % labelEvery === 0 && weeks.length - 1 - i >= labelEvery / 2)) && <text x={x + bar / 2} y={height + 14} textAnchor="middle" fontSize="11" fill="var(--mantine-color-dimmed)">{w.week.slice(5)}</text>}
             </g>
           );
         })}
@@ -234,7 +236,9 @@ export function ConfigurationPage() {
           <Card withBorder component="section" aria-labelledby="statuses-title">
             <Title order={2} size="h4" id="statuses-title">Status mapping: {view.title}</Title>
             {view.needsDecision > 0 && <Alert color="yellow" mt="xs">{plural(view.needsDecision, 'status needs', 'statuses need')} a decision. Items with such a status are left out of the flow figures.</Alert>}
-            {!view.canEdit && <Text size="sm" c="dimmed" mt="xs">Only administrators change the mapping for all organisations, because it also applies to organisations others cannot see. Choose an organisation or project instead.</Text>}
+            {!view.canEdit && <Text size="sm" c="dimmed" mt="xs">{view.level === 'Portfolio'
+              ? 'Only administrators change the mapping for all organisations, because it also applies to organisations others cannot see. Choose an organisation or project instead.'
+              : 'Changing this organisation\'s mapping needs access to its private data, because it also applies to its private boards. Choose a project instead.'}</Text>}
             <Table.ScrollContainer minWidth={720} mt="sm">
               <Table>
                 <Table.Thead><Table.Tr><Table.Th>Status</Table.Th><Table.Th ta="right">Cards now</Table.Th><Table.Th>Applies now</Table.Th><Table.Th>Suggestion</Table.Th>{view.canEdit && <Table.Th>Change</Table.Th>}</Table.Tr></Table.Thead>

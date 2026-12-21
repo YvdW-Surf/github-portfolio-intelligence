@@ -34,7 +34,7 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         var now = o.Now;
         bool InPeriod(ItemFlow i) => i.CompletedAt is { } at && at >= o.From && at < o.To;
         // Completed items without a known completion time are listed with the left-out items, as in the coverage.
-        bool Completed(ItemFlow i) => i.IsUsable && (InPeriod(i) || (i.IsDone && i.CompletedAt is null));
+        bool Completed(ItemFlow i) => i.IsUsable && (InPeriod(i) || i.UnknownCompletionIn(o.From, o.To));
         var items = data.Evaluate(data.Mappings);
         var selected = metric switch
         {
@@ -66,6 +66,9 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         }
     }
 
+    private static readonly DateOnly Earliest = new(2000, 1, 1);
+    private const int MaxDays = 5 * 366;
+
     /// <summary>Issues on visible boards, with their periods. Pull requests and drafts are left out, as decided on 2026-12-21.</summary>
     internal async Task<Loaded> LoadAsync(AccessScope scope, FlowFilter filter, CancellationToken ct)
     {
@@ -77,6 +80,8 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         var to = filter.To ?? today;
         var from = filter.From ?? FlowMetrics.WeekOf(now, zone).AddDays(-7 * 12);
         if (from > to) throw new RuleException("The first day must not come after the last day.");
+        // A longer range would make one request count every item for thousands of weeks.
+        if (from < Earliest || to.DayNumber - from.DayNumber > MaxDays) throw new RuleException($"Choose a period from {Earliest:yyyy-MM-dd} onwards and of at most five years.");
         var end = FlowMetrics.StartOf(to.AddDays(1), zone);
         var options = new FlowOptions(now, zone, FlowMetrics.StartOf(from, zone), end < now ? end : now, Setting(SettingCatalogue.ExcludeNotPlanned) == "true", int.Parse(Setting(SettingCatalogue.BulkSize)));
 
@@ -87,7 +92,8 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
                            join p in projects on i.ProjectId equals p.Id
                            join w in db.WorkItems on i.WorkItemId equals (long?)w.Id
                            where w.Kind == WorkItemKind.Issue && w.MissingSince == null
-                           select new { CardId = i.Id, i.ProjectId, p.OrganisationId, IsOpen = !p.IsClosed, Work = w }).ToListAsync(ct);
+                           // An archived card no longer counts as being on the board, like a card on a closed board.
+                           select new { CardId = i.Id, i.ProjectId, p.OrganisationId, IsOpen = !p.IsClosed && !i.IsArchived, Work = w }).ToListAsync(ct);
         var periods = (await (from x in db.StatusPeriods.AsNoTracking()
                               join i in db.BoardItems(scope) on x.ProjectItemId equals i.Id
                               join p in projects on i.ProjectId equals p.Id

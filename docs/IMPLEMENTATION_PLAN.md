@@ -76,10 +76,11 @@ State: built and tested against a fake GitHub. Not yet run on real data, so the 
 
 State: built and tested with fixed examples and through the API. Not yet compared with the Phase 2 test on real data, because the statuses still have to be mapped; the Phase 2 figures used the earlier proposed completion rule, so cycle times will be longer.
 
-- Status mapping on three levels, with suggestions that have no effect until accepted, and the effect on completed items, cycle time, coverage and unmapped items before saving. Only administrators change the level of the whole portfolio, because it also applies to organisations an editor may not see.
+- Status mapping on three levels, with suggestions that have no effect until accepted, and the effect on completed items, cycle time, coverage and unmapped items before saving. Only administrators change the level of the whole portfolio, because it also applies to organisations an editor may not see. For the same reason, an organisation's level needs access to its private data.
 - Work types from the GitHub issue type, then label or issue type rules by priority. Blocked from a blocked status or a label rule.
 - Throughput, cycle time, lead time, WIP, work item age, flow distribution, blocked work and flow efficiency, calculated on request. Each shows its coverage and data quality, and opens the items behind it with the reason an item is left out.
 - Bulk changes are marked in the weekly chart; dates are not altered.
+- A period starts in 2000 or later and lasts at most five years, so that one request cannot count every item for thousands of weeks.
 - Left for later: blocked by a project field or a manual mark (the synchronisation reads only the Status field), and flow efficiency for issues on several boards, which is left out and named.
 
 ### Phases 7 to 10

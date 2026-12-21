@@ -56,6 +56,8 @@ public static class StatusKeys
     {
         var start = 0;
         while (start < name.Length && !char.IsLetterOrDigit(name, start)) start += char.IsSurrogatePair(name, start) ? 2 : 1;
+        // A name of only symbols or emoji keeps them, so that it can still be mapped.
+        if (start == name.Length) start = 0;
         var text = new StringBuilder();
         foreach (var part in name[start..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             text.Append(text.Length == 0 ? "" : " ").Append(part);
