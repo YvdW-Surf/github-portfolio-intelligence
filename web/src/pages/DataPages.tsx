@@ -288,12 +288,15 @@ export function ReportPage() {
   const sync = useQuery({ queryKey: ['sync'], queryFn: () => unwrap(client.GET('/api/sync')) });
   const rows: [string, (r: NonNullable<typeof query.data>[number]) => ReactNode][] = [
     ['Last complete synchronisation', (r) => (r.lastSuccessfulSync ? formatDate(r.lastSuccessfulSync, true) : 'Never')],
+    ['Last full check', (r) => (r.lastFullSync ? formatDate(r.lastFullSync, true) : 'Never')],
     ['Connected', (r) => (r.isConnected ? 'Yes' : 'No, data is kept but not refreshed')],
     ['Private data', (r) => (r.includesPrivate ? 'Included' : 'Not visible to you')],
     ['Repositories', (r) => number(r.repositories)], ['of which private', (r) => number(r.privateRepositories)], ['of which archived', (r) => number(r.archivedRepositories)],
     ['of which forks', (r) => number(r.forks)], ['of which empty', (r) => number(r.emptyRepositories)],
     ['Projects', (r) => number(r.projects)], ['of which closed', (r) => number(r.closedProjects)],
     ['Cards on boards', (r) => number(r.boardItems)], ['of which archived cards', (r) => number(r.archivedBoardItems)], ['of which unreadable', (r) => number(r.unreadableBoardItems)],
+    ['of which with status history from GitHub', (r) => number(r.cardsWithHistory)],
+    ['of which the current status differs from that history', (r) => number(r.cardsDifferingFromHistory)],
     ['Issues', (r) => number(r.issues)], ['Pull requests', (r) => number(r.pullRequests)], ['Creation date unreliable (imported)', (r) => number(r.unreliableCreationDates)],
     ['Workflows', (r) => number(r.workflows)], ['Releases', (r) => number(r.releases)], ['No longer found on GitHub', (r) => number(r.missing)],
   ];

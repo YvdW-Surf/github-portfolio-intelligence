@@ -2,7 +2,7 @@
 
 | Container | Contents |
 |---|---|
-| `app` | API, frontend and, from phase 5, synchronisation |
+| `app` | API, frontend and synchronisation |
 | `db` | PostgreSQL. Not reachable from outside Docker |
 
 Run all commands in the folder that contains `compose.yaml`.
@@ -35,6 +35,16 @@ docker compose logs app --tail 50
 | `/health/ready` | It can also reach the database |
 
 Error messages in the application show a reference. Search the log for it to find the cause.
+
+## Synchronisation
+
+The application reads GitHub by itself:
+
+- **At startup**, unless a run started in the last 15 minutes. Pages show the existing data straight away.
+- **Every day** at the time set under **Settings**. If the server was off then, the run happens when it starts.
+- **Every week** a run reads everything instead of only what changed. Only such a run marks work that was removed from GitHub as missing.
+
+Editors can also press **Sync now**, or **Check everything** for a complete run. A stopped or crashed run is marked as interrupted after 30 seconds; the next run continues where the last complete read of each repository and board ended. Every page warns when some figures are older than 36 hours.
 
 ## Use from other computers
 

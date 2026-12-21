@@ -22,6 +22,10 @@ public class PortfolioDb(DbContextOptions<PortfolioDb> options) : DbContext(opti
     public DbSet<Release> Releases => Set<Release>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
     public DbSet<SyncMessage> SyncMessages => Set<SyncMessage>();
+    public DbSet<EventRecord> EventRecords => Set<EventRecord>();
+    public DbSet<StatusPeriod> StatusPeriods => Set<StatusPeriod>();
+    public DbSet<RepositorySnapshot> RepositorySnapshots => Set<RepositorySnapshot>();
+    public DbSet<ProjectSnapshot> ProjectSnapshots => Set<ProjectSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {

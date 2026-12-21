@@ -117,7 +117,8 @@ sequenceDiagram
 - **Startup:** the application starts straight away with the existing data, labelled "Updating, last successful sync ...". It does not wait for GitHub. On first use it shows sync progress instead of empty charts.
 - **Daily:** if the scheduled time was missed, the sync runs at the next start. The startup sync covers this.
 - **No conflicts:** a database rule allows one active run. A second request shows the run in progress.
-- **Crash recovery:** a run without a heartbeat for 30 seconds is marked as interrupted. The next run continues from the checkpoints (phase 5; until then it starts again, which is safe).
+- **Crash recovery:** a run without a heartbeat for 30 seconds is marked as interrupted. The next run continues from the checkpoints: each repository and board has its own, and it only moves after a complete read.
+- **Startup:** a restart within 15 minutes of the previous run starts no new run, so repeated restarts do not use up the GitHub quota.
 - **Safe to repeat:** every record has a unique GitHub ID, so processing it twice changes nothing.
 - **Partial failure:** one failing organisation does not stop the others. The run ends as "completed with errors" and lists them.
 - **Nothing is deleted.** A record is marked "no longer on GitHub" only after a complete, error-free listing that does not contain it. Its history remains.

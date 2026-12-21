@@ -13,7 +13,7 @@ internal sealed class DbFactory(IDbContextFactory<PortfolioDb> factory) : IPortf
 
 public static class Registration
 {
-    public static IServiceCollection AddPortfolio(this IServiceCollection services, string connection, Uri gitHubApi, string? gitHubToken)
+    public static IServiceCollection AddPortfolio(this IServiceCollection services, string connection, Uri gitHubApi, string? gitHubToken, bool automaticSync = true)
     {
         services.AddDbContextFactory<PortfolioDb>(o => PortfolioDb.Configure(o, connection));
         services.AddSingleton<IPortfolioDbFactory, DbFactory>();
@@ -42,6 +42,7 @@ public static class Registration
             p.GetRequiredService<IGitHubTokenSource>(), p.GetRequiredService<TimeProvider>(), p.GetRequiredService<ILogger<GitHubTransport>>()));
         services.AddSingleton<IGitHubReader, GitHubReader>();
         services.AddSingleton<Discovery>();
+        services.AddSingleton(new SyncOptions(automaticSync));
         services.AddSingleton<SyncWorker>();
         services.AddSingleton<ISyncSignal>(p => p.GetRequiredService<SyncWorker>());
         services.AddHostedService(p => p.GetRequiredService<SyncWorker>());

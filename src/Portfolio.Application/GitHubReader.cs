@@ -36,7 +36,9 @@ public sealed record ProjectData(
     IReadOnlyList<string> Statuses, IReadOnlyList<string> LinkedRepositories, int LinkedTotal);
 
 /// <param name="Content">Null when the content may not be read.</param>
-public sealed record ProjectItemData(string GitHubId, string? Status, bool IsArchived, DateTimeOffset UpdatedAt, WorkItemData? Content);
+public sealed record ProjectItemData(string GitHubId, string? Status, bool IsArchived, DateTimeOffset AddedAt, DateTimeOffset UpdatedAt, WorkItemData? Content);
+/// <summary>A status change of an issue or pull request on a project, as GitHub recorded it.</summary>
+public sealed record StatusEventData(string GitHubId, string WorkItemId, string ProjectId, string? PreviousStatus, string? Status, bool WasAutomated, DateTimeOffset OccurredAt);
 public sealed record WorkflowData(long GitHubId, string Name, string Path, string Url, bool IsActive);
 public sealed record WorkflowRunData(long GitHubId, string Status, string? Conclusion, string? Branch, string Event, string Url, DateTimeOffset StartedAt, int? DurationSeconds);
 public sealed record ReleaseData(string GitHubId, string? Name, string Tag, string Url, bool IsPrerelease, bool IsDraft, DateTimeOffset? PublishedAt);
@@ -50,14 +52,19 @@ public interface IGitHubReader
     DateTimeOffset? WaitingUntil { get; }
     Task<GitHubAccess> AccessAsync(CancellationToken ct);
     Task<Listing<RepositoryData>> RepositoriesAsync(string organisation, CancellationToken ct);
-    Task<Listing<WorkItemData>> IssuesAsync(string repository, CancellationToken ct);
-    Task<Listing<WorkItemData>> PullRequestsAsync(string repository, CancellationToken ct);
+    /// <param name="since">Only issues updated at or after this time. Null for all.</param>
+    Task<Listing<WorkItemData>> IssuesAsync(string repository, DateTimeOffset? since, CancellationToken ct);
+    /// <param name="since">Only pull requests updated at or after this time. Null for all.</param>
+    Task<Listing<WorkItemData>> PullRequestsAsync(string repository, DateTimeOffset? since, CancellationToken ct);
     Task<Listing<ReleaseData>> ReleasesAsync(string repository, CancellationToken ct);
     Task<Listing<WorkflowData>> WorkflowsAsync(string repository, CancellationToken ct);
     /// <summary>The latest runs on one branch, newest first.</summary>
     Task<IReadOnlyList<WorkflowRunData>> RunsAsync(string repository, long workflow, string branch, CancellationToken ct);
     Task<Listing<ProjectData>> ProjectsAsync(string organisation, CancellationToken ct);
     Task<Listing<ProjectItemData>> ProjectItemsAsync(string organisation, string projectId, CancellationToken ct);
+    /// <summary>All project status changes of these issues and pull requests, on any project. At most <see cref="HistoryBatch"/> at a time.</summary>
+    Task<Listing<StatusEventData>> StatusHistoryAsync(string organisation, IReadOnlyList<string> workItemIds, CancellationToken ct);
+    public const int HistoryBatch = 40;
 }
 
 /// <summary>The message is safe to show and store: it never contains tokens or complete response bodies.</summary>

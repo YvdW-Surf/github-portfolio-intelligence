@@ -35,6 +35,8 @@ public class Organisation
     /// <summary>False for example for a test organisation: shown everywhere, but not part of portfolio totals.</summary>
     public bool CountsInTotals { get; set; } = true;
     public DateTimeOffset? LastSuccessfulSync { get; set; }
+    /// <summary>Start of the last full run that read everything of this organisation without problems.</summary>
+    public DateTimeOffset? LastFullSync { get; set; }
 }
 
 public class AuditEntry

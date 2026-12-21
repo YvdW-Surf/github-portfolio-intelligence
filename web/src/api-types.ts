@@ -443,6 +443,12 @@ export interface components {
             includesPrivate: boolean;
             /** Format: date-time */
             lastSuccessfulSync: null | string;
+            /** Format: date-time */
+            lastFullSync: null | string;
+            /** Format: int32 */
+            cardsWithHistory: number;
+            /** Format: int32 */
+            cardsDifferingFromHistory: number;
             /** Format: int32 */
             repositories: number;
             /** Format: int32 */
@@ -541,6 +547,8 @@ export interface components {
             /** Format: int32 */
             items: number;
         };
+        /** @enum {unknown} */
+        SyncKind: "Manual" | "Startup" | "Daily";
         SyncMessageView: {
             organisation: null | string;
             subject: string;
@@ -550,6 +558,8 @@ export interface components {
             /** Format: int64 */
             id: number;
             state: components["schemas"]["SyncState"];
+            kind: components["schemas"]["SyncKind"];
+            isFull: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -569,6 +579,8 @@ export interface components {
         SyncView: {
             isConfigured: boolean;
             latest: null | components["schemas"]["SyncRunView"];
+            /** Format: date-time */
+            dataFrom: null | string;
         };
         UpdateOrganisation: {
             isConnected: boolean;
@@ -777,7 +789,9 @@ export interface operations {
     };
     startSync: {
         parameters: {
-            query?: never;
+            query?: {
+                full?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

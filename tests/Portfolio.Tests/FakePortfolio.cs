@@ -20,8 +20,13 @@ public sealed class FakePortfolio : HttpMessageHandler
     public HashSet<string> Failing { get; } = [];
     public TaskCompletionSource? Hold { get; set; }
     public ConcurrentQueue<string> Seen { get; } = new();
+    /// <summary>What was asked for, such as "acme/api issues", "P_acme_1 items" or "history I_1".</summary>
+    public ConcurrentQueue<string> Asked { get; } = new();
+    /// <summary>Project status changes per issue or pull request, as GitHub records them.</summary>
+    public Dictionary<string, List<Change>> History { get; } = [];
+    public sealed record Change(string Id, string ProjectId, string? From, string? To, DateTimeOffset At);
 
-    public sealed record Item(string Id, int Number, string Title = "Title", string State = "OPEN", string[]? Labels = null, string[]? ReferencedFrom = null);
+    public sealed record Item(string Id, int Number, string Title = "Title", string State = "OPEN", string[]? Labels = null, string[]? ReferencedFrom = null, DateTimeOffset? Updated = null);
 
     public sealed class Repo(string owner, string name)
     {
@@ -35,7 +40,7 @@ public sealed class FakePortfolio : HttpMessageHandler
         public List<(long Id, string Name, string Path, string[] Conclusions)> Workflows = [];
     }
 
-    public sealed record Card(string Id, string? Status, Repo? Repo, Item? Item, bool Archived = false);
+    public sealed record Card(string Id, string? Status, Repo? Repo, Item? Item, bool Archived = false, DateTimeOffset? Updated = null, string? Draft = null);
 
     public sealed class Board(string owner, int number, string title)
     {
@@ -44,6 +49,7 @@ public sealed class FakePortfolio : HttpMessageHandler
         public string Title => title;
         public string Id => $"P_{owner}_{number}";
         public bool Private;
+        public DateTimeOffset Updated = Day;
         public string[] Statuses = ["To do", "Done"];
         public List<Repo> Linked = [];
         /// <summary>What GitHub reports as the total, when it differs from the list it returns.</summary>
@@ -91,15 +97,34 @@ public sealed class FakePortfolio : HttpMessageHandler
         {
             Assert.Contains("archivedStates:[ARCHIVED,NOT_ARCHIVED]", query);
             var board = Boards.Single(b => b.Id == Variable("id"));
+            Asked.Enqueue($"{board.Id} items");
             return Fails($"{board.Id} items") ?? Data(new
             {
                 node = new
                 {
                     items = Page(board.Cards.Select(c => (object)new
                     {
-                        id = c.Id, isArchived = c.Archived, updatedAt = Day, fieldValueByName = c.Status is null ? null : new { name = c.Status }, content = c.Repo is null ? null : Content(c.Repo, c.Item!),
+                        id = c.Id, isArchived = c.Archived, createdAt = Day.AddDays(-30), updatedAt = c.Updated ?? Day, fieldValueByName = c.Status is null ? null : new { name = c.Status },
+                        content = c.Draft is { } draft ? new Dictionary<string, object?> { ["__typename"] = "DraftIssue", ["id"] = "D_" + c.Id, ["title"] = draft, ["createdAt"] = Day, ["updatedAt"] = Day }
+                            : c.Repo is null ? null : Content(c.Repo, Current(c.Repo, c.Item!)),
                     })),
                 },
+            });
+        }
+        if (query.Contains("nodes(ids:$ids)"))
+        {
+            var ids = body.GetProperty("variables").GetProperty("ids").EnumerateArray().Select(i => i.GetString()!).ToList();
+            foreach (var id in ids) Asked.Enqueue($"history {id}");
+            return Fails("history") ?? Data(new
+            {
+                nodes = ids.Select(id => new
+                {
+                    id,
+                    timelineItems = Page(History.GetValueOrDefault(id, []).Select(c => (object)new
+                    {
+                        id = c.Id, createdAt = c.At, previousStatus = c.From, status = c.To, wasAutomated = false, project = new { id = c.ProjectId },
+                    })),
+                }),
             });
         }
         var owner = Variable("owner");
@@ -110,7 +135,7 @@ public sealed class FakePortfolio : HttpMessageHandler
                 {
                     projectsV2 = Page(Boards.Where(b => b.Owner == owner).Select(b => (object)new
                     {
-                        id = b.Id, number = b.Number, title = b.Title, shortDescription = (string?)null, url = "https://github.test/p", @public = !b.Private, closed = false, updatedAt = Day,
+                        id = b.Id, number = b.Number, title = b.Title, shortDescription = (string?)null, url = "https://github.test/p", @public = !b.Private, closed = false, updatedAt = b.Updated,
                         repositories = new { totalCount = b.LinkedTotal ?? b.Linked.Count, nodes = b.Linked.Select(r => new { id = r.Id }) }, field = new { options = b.Statuses.Select(s => new { name = s }) },
                     })),
                 },
@@ -118,10 +143,13 @@ public sealed class FakePortfolio : HttpMessageHandler
         if (query.Contains("{organization")) return Fails($"{owner} repositories") ?? Data(new { organization = new { repositories = Page(Repos.Where(r => r.Owner == owner).Select(Describe)) } });
         var repo = Repos.Single(r => r.Owner == owner && r.Name == Variable("name"));
         var kind = query.Contains("pullRequests(") ? "pullRequests" : query.Contains("issues(") ? "issues" : "releases";
+        Asked.Enqueue($"{repo.Full} {kind}");
+        var since = body.GetProperty("variables").TryGetProperty("since", out var value) ? value.GetDateTimeOffset() : (DateTimeOffset?)null;
         var page = kind switch
         {
-            "issues" => Page(repo.Issues.Select(i => Content(repo, i))),
-            "pullRequests" => Page(repo.PullRequests.Select(i => Content(repo, i))),
+            "issues" => Page(repo.Issues.Where(i => since is null || (i.Updated ?? Day) >= since).Select(i => Content(repo, i))),
+            // Newest change first when asked for, as GitHub does.
+            "pullRequests" => Page((query.Contains("UPDATED_AT,direction:DESC") ? repo.PullRequests.OrderByDescending(i => i.Updated ?? Day) : repo.PullRequests.AsEnumerable()).Select(i => Content(repo, i))),
             _ => Page(repo.Releases.Select(t => (object)new { id = $"RE_{repo.Name}_{t}", name = t, tagName = t, url = "https://github.test/v", isPrerelease = false, isDraft = false, publishedAt = Day })),
         };
         return Fails($"{repo.Full} {kind}") ?? Data(new { repository = new Dictionary<string, object> { [kind] = page } });
@@ -151,10 +179,13 @@ public sealed class FakePortfolio : HttpMessageHandler
         releases = Total(r.Releases.Count), refs = new { totalCount = 0, nodes = Array.Empty<object>() },
     };
 
+    /// <summary>A card shows the issue as it is now.</summary>
+    private static Item Current(Repo r, Item i) => r.Issues.Concat(r.PullRequests).FirstOrDefault(x => x.Id == i.Id) ?? i;
+
     private static object Content(Repo r, Item i) => new Dictionary<string, object?>
     {
         ["__typename"] = r.PullRequests.Contains(i) ? "PullRequest" : "Issue", ["id"] = i.Id, ["number"] = i.Number, ["title"] = i.Title, ["url"] = "https://github.test/i", ["state"] = i.State,
-        ["createdAt"] = Day.AddDays(-5), ["closedAt"] = i.State == "OPEN" ? null : Day, ["updatedAt"] = Day, ["repository"] = new { id = r.Id, nameWithOwner = r.Full, visibility = r.Private ? "PRIVATE" : "PUBLIC" },
+        ["createdAt"] = Day.AddDays(-5), ["closedAt"] = i.State == "OPEN" ? null : Day, ["updatedAt"] = i.Updated ?? Day, ["repository"] = new { id = r.Id, nameWithOwner = r.Full, visibility = r.Private ? "PRIVATE" : "PUBLIC" },
         ["labels"] = new { nodes = (i.Labels ?? []).Select(l => new { name = l }) }, ["stateReason"] = null, ["issueType"] = null,
         ["timelineItems"] = new { nodes = (i.ReferencedFrom ?? []).Select(x => new { isCrossRepository = true, source = new { repository = new { id = x } } }) },
     };

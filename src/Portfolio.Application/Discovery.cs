@@ -12,19 +12,25 @@ public sealed class SyncProgress
 }
 
 /// <summary>
-/// Reads everything from the connected organisations and stores it. Rules:
+/// Reads the connected organisations and stores what it finds. Rules:
 /// repeating a run changes nothing; a failed listing never marks anything as missing; manual decisions are never touched.
+/// A full run reads everything. Other runs read only what changed since the checkpoints of the last successful read,
+/// and never mark issues or pull requests as missing, because they do not see all of them.
 /// </summary>
-public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, TimeProvider clock, ILogger<Discovery> logger)
+public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, TimeProvider clock, ILogger<Discovery> logger)
 {
     private const int ParallelListings = 8;
 
     /// <returns>True when everything could be read.</returns>
     public async Task<bool> RunAsync(long runId, SyncProgress progress, CancellationToken ct)
     {
-        var run = new Run(runId, progress, clock.GetUtcNow());
         List<Organisation> organisations;
-        await using (var db = databases.Create()) organisations = await db.Organisations.AsNoTracking().Where(o => o.IsConnected).OrderBy(o => o.Login).ToListAsync(ct);
+        Run run;
+        await using (var db = databases.Create())
+        {
+            organisations = await db.Organisations.AsNoTracking().Where(o => o.IsConnected).OrderBy(o => o.Login).ToListAsync(ct);
+            run = new Run(runId, progress, clock.GetUtcNow(), await db.SyncRuns.Where(r => r.Id == runId).Select(r => r.IsFull).SingleAsync(ct));
+        }
         if (organisations.Count == 0) await ReportAsync(run, null, false, "Organisations", "No organisation is connected yet.", ct);
 
         // All repositories first: a board can contain work from a repository in another organisation.
@@ -36,14 +42,21 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
             await ProjectsAsync(run, o, ct);
             Interlocked.Increment(ref progress.Organisations);
         }
+        // After all boards: an issue's history covers every board it is on, in any organisation.
+        await HistoryAsync(run, organisations, ct);
         await using (var db = databases.Create())
         {
             // Under the same lock as decisions, so that a decision cannot insert the same row at the same moment.
             await db.ExclusiveAsync(RelationshipService.Lock, async () => { await db.RecalculateRelationshipsAsync(ct); return 0; }, ct);
             foreach (var o in await db.Organisations.Where(o => o.IsConnected).ToListAsync(ct))
-                if (organisations.Any(x => x.Id == o.Id) && !run.Troubled.Contains(o.Id)) o.LastSuccessfulSync = run.StartedAt;
+                if (organisations.Any(x => x.Id == o.Id) && !run.Troubled.Contains(o.Id))
+                {
+                    o.LastSuccessfulSync = run.StartedAt;
+                    if (run.IsFull) o.LastFullSync = run.StartedAt;
+                }
             await db.SaveChangesAsync(ct);
         }
+        await SnapshotsAsync(run, organisations, ct);
         return run.Troubled.Count == 0;
     }
 
@@ -55,6 +68,7 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
         // A repository that moved here from another organisation keeps its row.
         var ids = listing.Items.Select(i => i.GitHubId).ToArray();
         foreach (var moved in await db.Repositories.Where(r => ids.Contains(r.GitHubId) && r.OrganisationId != organisation.Id).ToListAsync(ct)) known[moved.GitHubId] = moved;
+        foreach (var r in known.Values) run.Checkpoints[r.GitHubId] = (r.IssuesReadAt, r.PullRequestsReadAt);
         foreach (var d in listing.Items)
         {
             if (!known.TryGetValue(d.GitHubId, out var r)) db.Repositories.Add(r = new Repository { GitHubId = d.GitHubId });
@@ -77,8 +91,9 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
         var name = data.FullName;
         Task<Listing<T>?> Read<T>(string what, bool any, Func<Task<Listing<T>>> read) =>
             any ? ReadAsync(run, organisation.Id, data.IsPrivate, $"{name}: {what}", read, ct) : Task.FromResult<Listing<T>?>(new([], []));
-        var issues = Read("issues", data.TotalIssues > 0, () => gitHub.IssuesAsync(name, ct));
-        var pullRequests = Read("pull requests", data.TotalPullRequests > 0, () => gitHub.PullRequestsAsync(name, ct));
+        var (issuesSince, pullRequestsSince) = run.IsFull ? default : run.Checkpoints.GetValueOrDefault(data.GitHubId);
+        var issues = Read("issues", data.TotalIssues > 0, () => gitHub.IssuesAsync(name, issuesSince, ct));
+        var pullRequests = Read("pull requests", data.TotalPullRequests > 0, () => gitHub.PullRequestsAsync(name, pullRequestsSince, ct));
         var releases = Read("releases", data.Releases > 0, () => gitHub.ReleasesAsync(name, ct));
         var workflows = await Read("workflows", true, () => gitHub.WorkflowsAsync(name, ct));
         var runs = new Dictionary<long, IReadOnlyList<WorkflowRunData>>();
@@ -93,14 +108,18 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
         return async () =>
         {
             await using var db = databases.Create();
-            var repositoryId = await db.Repositories.Where(r => r.GitHubId == data.GitHubId).Select(r => r.Id).SingleAsync(ct);
-            foreach (var (listing, kind) in new[] { (await issues, WorkItemKind.Issue), (await pullRequests, WorkItemKind.PullRequest) })
+            var repository = await db.Repositories.SingleAsync(r => r.GitHubId == data.GitHubId, ct);
+            var repositoryId = repository.Id;
+            foreach (var (listing, kind, since) in new[] { (await issues, WorkItemKind.Issue, issuesSince), (await pullRequests, WorkItemKind.PullRequest, pullRequestsSince) })
             {
                 if (listing is null) continue;
                 await StoreWorkItemsAsync(db, listing.Items, ct);
                 await db.SaveChangesAsync(ct);
                 Interlocked.Add(ref run.Progress.WorkItems, listing.Items.Count);
                 if (!listing.IsComplete) continue;
+                // The checkpoint only moves after a complete read, so a failed or interrupted read is repeated next time.
+                if (kind == WorkItemKind.Issue) repository.IssuesReadAt = run.StartedAt; else repository.PullRequestsReadAt = run.StartedAt;
+                if (since is not null) continue;
                 var ids = listing.Items.Select(i => i.GitHubId).ToArray();
                 await db.WorkItems.Where(w => w.RepositoryId == repositoryId && w.Kind == kind && w.MissingSince == null && !ids.Contains(w.GitHubId))
                     .ExecuteUpdateAsync(s => s.SetProperty(w => w.MissingSince, run.StartedAt), ct);
@@ -155,6 +174,7 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
         await using (var db = databases.Create())
         {
             var known = await db.Projects.Include(p => p.Statuses).Where(p => p.OrganisationId == organisation.Id).ToDictionaryAsync(p => p.GitHubId, ct);
+            foreach (var p in known.Values) run.ProjectCheckpoints[p.GitHubId] = p.ItemsReadFor;
             foreach (var d in listing.Items)
             {
                 if (!known.Remove(d.GitHubId, out var p)) db.Projects.Add(p = new Project { GitHubId = d.GitHubId, OrganisationId = organisation.Id });
@@ -176,7 +196,9 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
     private async Task<Func<Task>> ProjectDetailsAsync(Run run, Organisation organisation, ProjectData data, CancellationToken ct)
     {
         var subject = $"{organisation.Login} project {data.Number}";
-        var listing = await ReadAsync(run, organisation.Id, data.IsPrivate, $"{subject}: items", () => gitHub.ProjectItemsAsync(organisation.Login, data.GitHubId, ct), ct);
+        // Moving, adding or removing a card changes the project's update time, so an unchanged board needs no reading.
+        var unchanged = !run.IsFull && run.ProjectCheckpoints.GetValueOrDefault(data.GitHubId) == data.UpdatedAt;
+        var listing = unchanged ? null : await ReadAsync(run, organisation.Id, data.IsPrivate, $"{subject}: items", () => gitHub.ProjectItemsAsync(organisation.Login, data.GitHubId, ct), ct);
         return async () =>
         {
             await using var db = databases.Create();
@@ -194,9 +216,13 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
                 foreach (var d in listing.Items)
                 {
                     if (!known.Remove(d.GitHubId, out var i)) db.ProjectItems.Add(i = new ProjectItem { GitHubId = d.GitHubId, ProjectId = projectId });
-                    (i.WorkItemId, i.CurrentStatus, i.IsArchived, i.UpdatedAt, i.MissingSince) = (d.Content is null ? null : workItems[d.Content.GitHubId].Id, d.Status, d.IsArchived, d.UpdatedAt, null);
+                    (i.WorkItemId, i.CurrentStatus, i.IsArchived, i.AddedAt, i.UpdatedAt, i.MissingSince) = (d.Content is null ? null : workItems[d.Content.GitHubId].Id, d.Status, d.IsArchived, d.AddedAt, d.UpdatedAt, null);
                 }
-                if (listing.IsComplete) foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
+                if (listing.IsComplete)
+                {
+                    foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
+                    (await db.Projects.SingleAsync(p => p.Id == projectId, ct)).ItemsReadFor = data.UpdatedAt;
+                }
                 Interlocked.Add(ref run.Progress.ProjectItems, listing.Items.Count);
                 if (listing.Items.Count(i => i.Content is null) is > 0 and var hidden)
                     await ReportAsync(run, organisation.Id, data.IsPrivate, subject, $"{hidden} board items have content this token may not read.", ct, troubles: false);
@@ -238,9 +264,13 @@ public class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, Time
         return known;
     }
 
-    private sealed record Run(long Id, SyncProgress Progress, DateTimeOffset StartedAt)
+    private sealed record Run(long Id, SyncProgress Progress, DateTimeOffset StartedAt, bool IsFull)
     {
         public HashSet<long> Troubled { get; } = [];
+        /// <summary>Issue and pull request checkpoints per repository, as they were when the run began.</summary>
+        public Dictionary<string, (DateTimeOffset? Issues, DateTimeOffset? PullRequests)> Checkpoints { get; } = [];
+        /// <summary>Per project: its update time when its cards were last read completely.</summary>
+        public Dictionary<string, DateTimeOffset?> ProjectCheckpoints { get; } = [];
     }
 
     /// <summary>Reads several things at once, but stores them one by one so that they cannot create the same row twice.</summary>

@@ -116,6 +116,80 @@ namespace Portfolio.Infrastructure.Migrations
                     b.ToTable("audit_log", (string)null);
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.EventRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("external_id");
+
+                    b.Property<DateTimeOffset?>("ObservedAfter")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("observed_after");
+
+                    b.Property<DateTimeOffset>("ObservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("observed_at");
+
+                    b.Property<DateTimeOffset?>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("PreviousStatus")
+                        .HasColumnType("text")
+                        .HasColumnName("previous_status");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_id");
+
+                    b.Property<long?>("ProjectItemId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_item_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<bool>("WasAutomated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("was_automated");
+
+                    b.Property<long?>("WorkItemId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("work_item_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_event_record");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_event_record_project_id");
+
+                    b.HasIndex("ProjectItemId")
+                        .HasDatabaseName("ix_event_record_project_item_id");
+
+                    b.HasIndex("Source", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_event_record_source_external_id");
+
+                    b.HasIndex("WorkItemId", "OccurredAt")
+                        .HasDatabaseName("ix_event_record_work_item_id_occurred_at");
+
+                    b.ToTable("event_record", (string)null);
+                });
+
             modelBuilder.Entity("Portfolio.Domain.Organisation", b =>
                 {
                     b.Property<long>("Id")
@@ -142,6 +216,10 @@ namespace Portfolio.Infrastructure.Migrations
                     b.Property<bool>("IsConnected")
                         .HasColumnType("boolean")
                         .HasColumnName("is_connected");
+
+                    b.Property<DateTimeOffset?>("LastFullSync")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_full_sync");
 
                     b.Property<DateTimeOffset?>("LastSuccessfulSync")
                         .HasColumnType("timestamp with time zone")
@@ -212,6 +290,10 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_private");
 
+                    b.Property<DateTimeOffset?>("ItemsReadFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("items_read_for");
+
                     b.Property<DateTimeOffset?>("MissingSince")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("missing_since");
@@ -260,6 +342,10 @@ namespace Portfolio.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTimeOffset?>("AddedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("added_at");
+
                     b.Property<string>("CurrentStatus")
                         .HasColumnType("text")
                         .HasColumnName("current_status");
@@ -268,6 +354,14 @@ namespace Portfolio.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("github_id");
+
+                    b.Property<DateTimeOffset?>("HistoryReadFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("history_read_for");
+
+                    b.Property<string>("InitialStatus")
+                        .HasColumnType("text")
+                        .HasColumnName("initial_status");
 
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean")
@@ -350,6 +444,34 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasDatabaseName("ix_project_repository_project_id_repository_id");
 
                     b.ToTable("project_repository", (string)null);
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.ProjectSnapshot", b =>
+                {
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<string>("Status")
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<int>("ArchivedItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("archived_items");
+
+                    b.Property<int>("Items")
+                        .HasColumnType("integer")
+                        .HasColumnName("items");
+
+                    b.HasKey("ProjectId", "Day", "Status")
+                        .HasName("pk_project_snapshot");
+
+                    b.ToTable("project_snapshot", (string)null);
                 });
 
             modelBuilder.Entity("Portfolio.Domain.ProjectStatus", b =>
@@ -504,6 +626,10 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_private");
 
+                    b.Property<DateTimeOffset?>("IssuesReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issues_read_at");
+
                     b.Property<DateTimeOffset?>("LastCommitAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_commit_at");
@@ -541,6 +667,10 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("primary_language");
 
+                    b.Property<DateTimeOffset?>("PullRequestsReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pull_requests_read_at");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text")
@@ -571,6 +701,34 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasDatabaseName("ix_repository_organisation_id");
 
                     b.ToTable("repository", (string)null);
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.RepositorySnapshot", b =>
+                {
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repository_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<string>("CiState")
+                        .HasColumnType("text")
+                        .HasColumnName("ci_state");
+
+                    b.Property<int>("OpenIssues")
+                        .HasColumnType("integer")
+                        .HasColumnName("open_issues");
+
+                    b.Property<int>("OpenPullRequests")
+                        .HasColumnType("integer")
+                        .HasColumnName("open_pull_requests");
+
+                    b.HasKey("RepositoryId", "Day")
+                        .HasName("pk_repository_snapshot");
+
+                    b.ToTable("repository_snapshot", (string)null);
                 });
 
             modelBuilder.Entity("Portfolio.Domain.Setting", b =>
@@ -611,6 +769,59 @@ namespace Portfolio.Infrastructure.Migrations
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("Key", "OrganisationId"), false);
 
                     b.ToTable("setting", (string)null);
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.StatusPeriod", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_id");
+
+                    b.Property<long>("ProjectItemId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_item_id");
+
+                    b.Property<string>("Quality")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("quality");
+
+                    b.Property<bool>("StartIsKnown")
+                        .HasColumnType("boolean")
+                        .HasColumnName("start_is_known");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_status_period");
+
+                    b.HasIndex("ProjectId", "Status")
+                        .HasDatabaseName("ix_status_period_project_id_status");
+
+                    b.HasIndex("ProjectItemId", "StartedAt")
+                        .HasDatabaseName("ix_status_period_project_item_id_started_at");
+
+                    b.HasIndex("StartedAt", "EndedAt")
+                        .HasDatabaseName("ix_status_period_started_at_ended_at");
+
+                    b.ToTable("status_period", (string)null);
                 });
 
             modelBuilder.Entity("Portfolio.Domain.SyncMessage", b =>
@@ -682,6 +893,15 @@ namespace Portfolio.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("HeartbeatAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("heartbeat_at");
+
+                    b.Property<bool>("IsFull")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_full");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
 
                     b.Property<int>("Organisations")
                         .HasColumnType("integer")
@@ -970,6 +1190,28 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasConstraintName("fk_audit_log_app_user_user_id");
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.EventRecord", b =>
+                {
+                    b.HasOne("Portfolio.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_event_record_project_project_id");
+
+                    b.HasOne("Portfolio.Domain.ProjectItem", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_event_record_project_item_project_item_id");
+
+                    b.HasOne("Portfolio.Domain.WorkItem", null)
+                        .WithMany()
+                        .HasForeignKey("WorkItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_event_record_work_item_work_item_id");
+                });
+
             modelBuilder.Entity("Portfolio.Domain.OrganisationAccess", b =>
                 {
                     b.HasOne("Portfolio.Domain.Organisation", null)
@@ -1030,6 +1272,16 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasConstraintName("fk_project_repository_repository_repository_id");
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.ProjectSnapshot", b =>
+                {
+                    b.HasOne("Portfolio.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_snapshot_project_project_id");
+                });
+
             modelBuilder.Entity("Portfolio.Domain.ProjectStatus", b =>
                 {
                     b.HasOne("Portfolio.Domain.Project", null)
@@ -1060,12 +1312,39 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasConstraintName("fk_repository_organisation_organisation_id");
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.RepositorySnapshot", b =>
+                {
+                    b.HasOne("Portfolio.Domain.Repository", null)
+                        .WithMany()
+                        .HasForeignKey("RepositoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_repository_snapshot_repository_repository_id");
+                });
+
             modelBuilder.Entity("Portfolio.Domain.Setting", b =>
                 {
                     b.HasOne("Portfolio.Domain.Organisation", null)
                         .WithMany()
                         .HasForeignKey("OrganisationId")
                         .HasConstraintName("fk_setting_organisation_organisation_id");
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.StatusPeriod", b =>
+                {
+                    b.HasOne("Portfolio.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_status_period_project_project_id");
+
+                    b.HasOne("Portfolio.Domain.ProjectItem", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_status_period_project_item_project_item_id");
                 });
 
             modelBuilder.Entity("Portfolio.Domain.SyncMessage", b =>

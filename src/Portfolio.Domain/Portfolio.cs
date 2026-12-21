@@ -30,6 +30,10 @@ public class Repository : IOrganisationData
     public string? LatestTag { get; set; }
     public RepositoryRole Role { get; set; }
     public DateTimeOffset? MissingSince { get; set; }
+    /// <summary>Checkpoint: start of the last run that read its issues without problems. Later runs read only what changed since.</summary>
+    public DateTimeOffset? IssuesReadAt { get; set; }
+    /// <summary>Checkpoint for pull requests, as for issues.</summary>
+    public DateTimeOffset? PullRequestsReadAt { get; set; }
 
     public static RepositoryRole SuggestRole(bool isFork, bool isEmpty, string? language, int totalIssues) =>
         isFork ? RepositoryRole.Fork : totalIssues > 0 && (isEmpty || language is null) ? RepositoryRole.Planning : RepositoryRole.Code;
@@ -48,6 +52,8 @@ public class Project : IOrganisationData
     public bool IsClosed { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? MissingSince { get; set; }
+    /// <summary>Checkpoint: the project's update time when its cards were last read without problems. Moving a card changes it.</summary>
+    public DateTimeOffset? ItemsReadFor { get; set; }
     public List<ProjectStatus> Statuses { get; } = [];
 }
 
@@ -129,8 +135,14 @@ public class ProjectItem
     public long? WorkItemId { get; set; }
     public string? CurrentStatus { get; set; }
     public bool IsArchived { get; set; }
+    /// <summary>When the card was added to the board.</summary>
+    public DateTimeOffset? AddedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? MissingSince { get; set; }
+    /// <summary>Checkpoint: the card's update time when its history was last processed. Empty until the first time.</summary>
+    public DateTimeOffset? HistoryReadFor { get; set; }
+    /// <summary>Status when first processed, for cards without any recorded change.</summary>
+    public string? InitialStatus { get; set; }
 }
 
 public class Workflow

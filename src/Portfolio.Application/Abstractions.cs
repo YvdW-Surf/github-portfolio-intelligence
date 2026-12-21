@@ -20,6 +20,10 @@ public interface IPortfolioDb : IAsyncDisposable
     DbSet<Release> Releases { get; }
     DbSet<SyncRun> SyncRuns { get; }
     DbSet<SyncMessage> SyncMessages { get; }
+    DbSet<EventRecord> EventRecords { get; }
+    DbSet<StatusPeriod> StatusPeriods { get; }
+    DbSet<RepositorySnapshot> RepositorySnapshots { get; }
+    DbSet<ProjectSnapshot> ProjectSnapshots { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Runs the work in a transaction that only one caller at a time can hold for the same name.</summary>
     Task<T> ExclusiveAsync<T>(string name, Func<Task<T>> work, CancellationToken ct);

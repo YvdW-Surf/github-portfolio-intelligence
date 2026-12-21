@@ -51,14 +51,19 @@ public sealed class GitHubReader(GitHubTransport transport) : IGitHubReader
 
     private const string ItemFields = "__typename id number title url state createdAt closedAt updatedAt repository{id nameWithOwner visibility} labels(first:50){nodes{name}}";
 
-    public Task<Listing<WorkItemData>> IssuesAsync(string repository, CancellationToken ct) =>
+    // GitHub can filter issues on their update time.
+    public Task<Listing<WorkItemData>> IssuesAsync(string repository, DateTimeOffset? since, CancellationToken ct) =>
         RepositoryPagesAsync(repository, "issues", """
-            issues(first:50,after:$after,orderBy:{field:CREATED_AT,direction:ASC}){pageInfo{hasNextPage endCursor} nodes{ ITEM_FIELDS stateReason issueType{name}
+            issues(first:50,after:$after,orderBy:{field:CREATED_AT,direction:ASC}FILTER){pageInfo{hasNextPage endCursor} nodes{ ITEM_FIELDS stateReason issueType{name}
               timelineItems(first:50,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{isCrossRepository source{... on Issue{repository{id}} ... on PullRequest{repository{id}}}}}}}}
-            """, n => ReadItem(n)!, ct);
+            """.Replace("FILTER", since is null ? "" : ",filterBy:{since:$since}"), n => ReadItem(n)!, ct,
+            since is null ? null : ("$since:DateTime!", since.Value.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
 
-    public Task<Listing<WorkItemData>> PullRequestsAsync(string repository, CancellationToken ct) =>
-        RepositoryPagesAsync(repository, "pullRequests", """pullRequests(first:100,after:$after,orderBy:{field:CREATED_AT,direction:ASC}){pageInfo{hasNextPage endCursor} nodes{ ITEM_FIELDS }}""", n => ReadItem(n)!, ct);
+    // Pull requests cannot be filtered, so they are read newest change first until an older one comes up.
+    public Task<Listing<WorkItemData>> PullRequestsAsync(string repository, DateTimeOffset? since, CancellationToken ct) =>
+        RepositoryPagesAsync(repository, "pullRequests",
+            "pullRequests(first:100,after:$after,orderBy:{field:ORDER}){pageInfo{hasNextPage endCursor} nodes{ ITEM_FIELDS }}".Replace("ORDER", since is null ? "CREATED_AT,direction:ASC" : "UPDATED_AT,direction:DESC"),
+            n => ReadItem(n)!, ct, stop: since is null ? null : i => i.UpdatedAt < since);
 
     public Task<Listing<ReleaseData>> ReleasesAsync(string repository, CancellationToken ct) =>
         RepositoryPagesAsync(repository, "releases", "releases(first:100,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{id name tagName url isPrerelease isDraft publishedAt}}",
@@ -77,10 +82,44 @@ public sealed class GitHubReader(GitHubTransport transport) : IGitHubReader
     public Task<Listing<ProjectItemData>> ProjectItemsAsync(string organisation, string projectId, CancellationToken ct) =>
         PagesAsync(organisation, "project items", """
             query($id:ID!,$after:String){node(id:$id){... on ProjectV2{items(first:100,after:$after,archivedStates:[ARCHIVED,NOT_ARCHIVED]){pageInfo{hasNextPage endCursor} nodes{
-              id isArchived updatedAt fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}
+              id isArchived createdAt updatedAt fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}
               content{__typename ... on DraftIssue{id title createdAt updatedAt} ... on Issue{ ITEM_FIELDS stateReason issueType{name}} ... on PullRequest{ ITEM_FIELDS }}}}}}}
             """, new { id = projectId }, d => Prop(d, "node", "items"), i => new ProjectItemData(
-                Str(i, "id")!, Str(Prop(i, "fieldValueByName"), "name"), Flag(i, "isArchived"), Date(i, "updatedAt")!.Value, ReadItem(Prop(i, "content"))), ct);
+                Str(i, "id")!, Str(Prop(i, "fieldValueByName"), "name"), Flag(i, "isArchived"), Date(i, "createdAt")!.Value, Date(i, "updatedAt")!.Value, ReadItem(Prop(i, "content"))), ct);
+
+    private const string StatusEvents = "timelineItems(first:100,after:$after,itemTypes:[PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]){pageInfo{hasNextPage endCursor} nodes{"
+        + "... on ProjectV2ItemStatusChangedEvent{id createdAt previousStatus status wasAutomated project{id}}}}";
+    private const string HistoryQuery = "query($ids:[ID!]!,$after:String){nodes(ids:$ids){... on Issue{id " + StatusEvents + "} ... on PullRequest{id " + StatusEvents + "}}}";
+
+    // The issue keeps the history of every board it is on, including changes made before this application existed.
+    public async Task<Listing<StatusEventData>> StatusHistoryAsync(string organisation, IReadOnlyList<string> workItemIds, CancellationToken ct)
+    {
+        if (workItemIds.Count > IGitHubReader.HistoryBatch) throw new ArgumentException($"At most {IGitHubReader.HistoryBatch} at a time.", nameof(workItemIds));
+        var events = new List<StatusEventData>();
+        var problems = new HashSet<string>();
+        var (data, errors) = await transport.QueryAsync(organisation, HistoryQuery, new Dictionary<string, object?> { ["ids"] = workItemIds, ["after"] = null }, "status history", ct);
+        problems.UnionWith(errors);
+        var nodes = List(data, "nodes").ToList();
+        if (nodes.Count != workItemIds.Count) problems.Add("GitHub did not return the history of every item.");
+        foreach (var node in nodes)
+        {
+            if (Str(node, "id") is not { } id) { problems.Add("GitHub left out the history of something this token may not read."); continue; }
+            for (var page = Prop(node, "timelineItems"); ;)
+            {
+                if (page.ValueKind != JsonValueKind.Object) { problems.Add("GitHub did not return the history."); break; }
+                foreach (var e in List(page, "nodes").Where(n => n.ValueKind == JsonValueKind.Object))
+                    // A board this token cannot see has no ID here. It is not part of the portfolio.
+                    if (Str(Prop(e, "project"), "id") is { } project && Str(e, "id") is { } eventId)
+                        events.Add(new(eventId, id, project, Str(e, "previousStatus"), Str(e, "status"), Flag(e, "wasAutomated"), Date(e, "createdAt")!.Value));
+                if (!Flag(Prop(page, "pageInfo"), "hasNextPage")) break;
+                var (more, moreErrors) = await transport.QueryAsync(organisation, HistoryQuery,
+                    new Dictionary<string, object?> { ["ids"] = new[] { id }, ["after"] = Str(Prop(page, "pageInfo"), "endCursor") }, "status history", ct);
+                problems.UnionWith(moreErrors);
+                page = Prop(List(more, "nodes").FirstOrDefault(), "timelineItems");
+            }
+        }
+        return new(events, [.. problems]);
+    }
 
     private static WorkItemData? ReadItem(JsonElement n)
     {
@@ -125,27 +164,42 @@ public sealed class GitHubReader(GitHubTransport transport) : IGitHubReader
         }
     }
 
-    private Task<Listing<T>> RepositoryPagesAsync<T>(string repository, string connection, string selection, Func<JsonElement, T> read, CancellationToken ct) =>
-        PagesAsync(Owner(repository), $"{repository} {connection}", """query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){""" + selection + "}}",
-            new { owner = Owner(repository), name = repository[(repository.IndexOf('/') + 1)..] }, d => Prop(d, "repository", connection), read, ct);
+    /// <param name="extra">One more query variable: its declaration and value.</param>
+    private Task<Listing<T>> RepositoryPagesAsync<T>(string repository, string connection, string selection, Func<JsonElement, T> read, CancellationToken ct,
+        (string Declaration, object Value)? extra = null, Func<T, bool>? stop = null)
+    {
+        var variables = new Dictionary<string, object?> { ["owner"] = Owner(repository), ["name"] = repository[(repository.IndexOf('/') + 1)..] };
+        if (extra is { } x) variables[x.Declaration[1..x.Declaration.IndexOf(':')]] = x.Value;
+        return PagesAsync(Owner(repository), $"{repository} {connection}",
+            $"query($owner:String!,$name:String!,$after:String{(extra is { } e ? "," + e.Declaration : "")}){{repository(owner:$owner,name:$name){{" + selection + "}}",
+            variables, d => Prop(d, "repository", connection), read, ct, stop);
+    }
 
-    private async Task<Listing<T>> PagesAsync<T>(string organisation, string subject, string query, object variables, Func<JsonElement, JsonElement> connection, Func<JsonElement, T> read, CancellationToken ct)
+    /// <param name="stop">Ends the listing at the first item it is true for. That item and the rest are left out.</param>
+    private async Task<Listing<T>> PagesAsync<T>(string organisation, string subject, string query, object variables, Func<JsonElement, JsonElement> connection, Func<JsonElement, T> read, CancellationToken ct,
+        Func<T, bool>? stop = null)
     {
         query = query.Replace("ITEM_FIELDS", ItemFields);
         var items = new List<T>();
         var seen = new HashSet<string>(); // Items can shift to the next page while reading.
         var problems = new HashSet<string>();
-        var values = variables.GetType().GetProperties().ToDictionary(p => p.Name, p => p.GetValue(variables));
+        var values = variables as Dictionary<string, object?> ?? variables.GetType().GetProperties().ToDictionary(p => p.Name, p => p.GetValue(variables));
         for (values["after"] = null; ;)
         {
             var (data, errors) = await transport.QueryAsync(organisation, query, values, subject, ct);
             problems.UnionWith(errors);
             var page = connection(data);
             if (page.ValueKind != JsonValueKind.Object) { problems.Add("GitHub did not return the list."); break; }
+            var stopped = false;
             foreach (var node in page.GetProperty("nodes").EnumerateArray())
                 if (node.ValueKind != JsonValueKind.Object) problems.Add("GitHub left out something this token may not read.");
-                else if (seen.Add(Str(node, "id")!)) items.Add(read(node));
-            if (!Flag(page.GetProperty("pageInfo"), "hasNextPage")) break;
+                else if (seen.Add(Str(node, "id")!))
+                {
+                    var item = read(node);
+                    if (stop?.Invoke(item) == true) { stopped = true; break; }
+                    items.Add(item);
+                }
+            if (stopped || !Flag(page.GetProperty("pageInfo"), "hasNextPage")) break;
             values["after"] = Str(page.GetProperty("pageInfo"), "endCursor");
         }
         return new(items, [.. problems]);

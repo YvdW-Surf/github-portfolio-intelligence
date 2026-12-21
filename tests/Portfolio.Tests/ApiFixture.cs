@@ -87,6 +87,8 @@ public sealed class App(string connection) : WebApplicationFactory<Program>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     public LogCapture Logs { get; } = new();
     public bool VerboseLogs { get; init; }
+    /// <summary>Off by default, so that tests decide when runs start.</summary>
+    public bool AutomaticSync { get; init; }
     public FakePortfolio Portfolio { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -98,6 +100,7 @@ public sealed class App(string connection) : WebApplicationFactory<Program>
         builder.UseSetting("GitHub:ClientId", "client");
         builder.UseSetting("GitHub:ClientSecret", ClientSecret);
         builder.UseSetting("GitHub:Token", FakePortfolio.Token);
+        builder.UseSetting("Sync:Automatic", AutomaticSync ? "true" : "false");
         if (VerboseLogs) foreach (var category in new[] { "Default", "Microsoft.AspNetCore", "Microsoft.EntityFrameworkCore", "System.Net.Http" }) builder.UseSetting($"Logging:LogLevel:{category}", "Trace");
         builder.ConfigureLogging(l => l.ClearProviders().AddProvider(Logs));
         builder.ConfigureServices(s =>

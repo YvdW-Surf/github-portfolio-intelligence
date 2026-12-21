@@ -202,6 +202,15 @@
           "Portfolio.Api"
         ],
         "operationId": "startSync",
+        "parameters": [
+          {
+            "name": "full",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "No Content"
@@ -1056,6 +1065,9 @@
           "isConnected",
           "includesPrivate",
           "lastSuccessfulSync",
+          "lastFullSync",
+          "cardsWithHistory",
+          "cardsDifferingFromHistory",
           "repositories",
           "privateRepositories",
           "archivedRepositories",
@@ -1090,6 +1102,21 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "lastFullSync": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "cardsWithHistory": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cardsDifferingFromHistory": {
+            "type": "integer",
+            "format": "int32"
           },
           "repositories": {
             "type": "integer",
@@ -1422,6 +1449,13 @@
           }
         }
       },
+      "SyncKind": {
+        "enum": [
+          "Manual",
+          "Startup",
+          "Daily"
+        ]
+      },
       "SyncMessageView": {
         "required": [
           "organisation",
@@ -1448,6 +1482,8 @@
         "required": [
           "id",
           "state",
+          "kind",
+          "isFull",
           "createdAt",
           "finishedAt",
           "waitingUntil",
@@ -1464,6 +1500,12 @@
           },
           "state": {
             "$ref": "#/components/schemas/SyncState"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SyncKind"
+          },
+          "isFull": {
+            "type": "boolean"
           },
           "createdAt": {
             "type": "string",
@@ -1516,7 +1558,8 @@
       "SyncView": {
         "required": [
           "isConfigured",
-          "latest"
+          "latest",
+          "dataFrom"
         ],
         "type": "object",
         "properties": {
@@ -1532,6 +1575,13 @@
                 "$ref": "#/components/schemas/SyncRunView"
               }
             ]
+          },
+          "dataFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

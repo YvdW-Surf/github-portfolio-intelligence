@@ -13,9 +13,19 @@ using Portfolio.Infrastructure;
 
 namespace Portfolio.Tests;
 
-public abstract class ApiTest(PostgresServer postgres) : IAsyncLifetime
+public abstract class ApiTest : IAsyncLifetime
 {
-    protected readonly App app = new(postgres.NewDatabase());
+    private readonly PostgresServer postgres;
+    protected readonly App app;
+    /// <summary>Whether the application starts runs by itself. Off, so that tests decide when runs happen.</summary>
+    protected virtual bool AutomaticSync => false;
+
+    protected ApiTest(PostgresServer postgres)
+    {
+        this.postgres = postgres;
+        app = new(postgres.NewDatabase()) { AutomaticSync = AutomaticSync };
+    }
+
     protected App NewApp(bool verboseLogs) => new(postgres.NewDatabase()) { VerboseLogs = verboseLogs };
     protected async Task DropDatabaseAsync()
     {
