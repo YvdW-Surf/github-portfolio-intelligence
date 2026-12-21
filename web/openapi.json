@@ -564,6 +564,204 @@
         }
       }
     },
+    "/api/repositories/{id}": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getRepository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryDetailView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/work-items/{id}": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getWorkItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkItemHistoryView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/views": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listViews",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ViewView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "addView",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ViewView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/views/{id}": {
+      "delete": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "deleteView",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ViewView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/layout": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getLayout",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardLayout"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "saveLayout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardLayout"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardLayout"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repository-health": {
       "get": {
         "tags": [
@@ -1114,6 +1312,33 @@
           }
         }
       },
+      "CardHistoryView": {
+        "required": [
+          "projectId",
+          "projectTitle",
+          "isOpen",
+          "periods"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projectTitle": {
+            "type": "string"
+          },
+          "isOpen": {
+            "type": "boolean"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodView"
+            }
+          }
+        }
+      },
       "CiCount": {
         "required": [
           "state",
@@ -1181,6 +1406,20 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "DashboardLayout": {
+        "required": [
+          "widgets"
+        ],
+        "type": "object",
+        "properties": {
+          "widgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WidgetPlacement"
+            }
           }
         }
       },
@@ -1342,7 +1581,8 @@
           "Blocked",
           "Unmapped",
           "Excluded",
-          "FlowEfficiency"
+          "FlowEfficiency",
+          "Ageing"
         ]
       },
       "FlowReport": {
@@ -1365,7 +1605,10 @@
           "efficiencyCoverage",
           "unmapped",
           "unmappedStatuses",
-          "excluded"
+          "excluded",
+          "cycleTrend",
+          "ageing",
+          "ageingLimit"
         ],
         "type": "object",
         "properties": {
@@ -1449,6 +1692,23 @@
           "excluded": {
             "type": "integer",
             "format": "int32"
+          },
+          "cycleTrend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeekValue"
+            }
+          },
+          "ageing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ageingLimit": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -1490,7 +1750,10 @@
           "from",
           "to",
           "isProjectLevel",
-          "report"
+          "report",
+          "previousFrom",
+          "previousTo",
+          "previous"
         ],
         "type": "object",
         "properties": {
@@ -1507,6 +1770,17 @@
           },
           "report": {
             "$ref": "#/components/schemas/FlowReport"
+          },
+          "previousFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "previousTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/FlowSummary"
           }
         }
       },
@@ -1797,6 +2071,25 @@
           }
         }
       },
+      "NewView": {
+        "required": [
+          "name",
+          "page",
+          "query"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
       "NotCounted": {
         "required": [
           "organisations",
@@ -1898,6 +2191,66 @@
           },
           "notCounted": {
             "$ref": "#/components/schemas/NotCounted"
+          }
+        }
+      },
+      "PeriodView": {
+        "required": [
+          "status",
+          "category",
+          "activity",
+          "startedAt",
+          "endedAt",
+          "startIsKnown",
+          "quality"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StatusCategory"
+              }
+            ]
+          },
+          "activity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FlowActivity"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "startIsKnown": {
+            "type": "boolean"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/DataQuality"
           }
         }
       },
@@ -2056,6 +2409,37 @@
           }
         }
       },
+      "ReleaseView": {
+        "required": [
+          "name",
+          "tag",
+          "url",
+          "isPrerelease",
+          "publishedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "isPrerelease": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ReportRow": {
         "required": [
           "organisation",
@@ -2178,6 +2562,32 @@
           "missing": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "RepositoryDetailView": {
+        "required": [
+          "id",
+          "workflows",
+          "releases"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workflows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowView"
+            }
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseView"
+            }
           }
         }
       },
@@ -2452,6 +2862,45 @@
           },
           "priority": {
             "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RunView": {
+        "required": [
+          "status",
+          "conclusion",
+          "event",
+          "url",
+          "startedAt",
+          "durationSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "conclusion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "event": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
             "format": "int32"
           }
         }
@@ -3096,6 +3545,30 @@
           }
         }
       },
+      "ViewView": {
+        "required": [
+          "id",
+          "name",
+          "page",
+          "query"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
       "WeekCount": {
         "required": [
           "week",
@@ -3117,6 +3590,129 @@
             "format": "int32"
           }
         }
+      },
+      "WeekValue": {
+        "required": [
+          "week",
+          "median",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date"
+          },
+          "median": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WidgetPlacement": {
+        "required": [
+          "key",
+          "hidden"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkflowView": {
+        "required": [
+          "name",
+          "url",
+          "isActive",
+          "isGitHubManaged",
+          "state",
+          "runs"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isGitHubManaged": {
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CiState"
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunView"
+            }
+          }
+        }
+      },
+      "WorkItemHistoryView": {
+        "required": [
+          "item",
+          "state",
+          "createdAt",
+          "closedAt",
+          "labels",
+          "cards"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/FlowItemView"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkItemState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardHistoryView"
+            }
+          }
+        }
+      },
+      "WorkItemState": {
+        "enum": [
+          "Open",
+          "Closed",
+          "Merged"
+        ]
       }
     }
   },

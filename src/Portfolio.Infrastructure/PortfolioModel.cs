@@ -123,6 +123,14 @@ internal static class PortfolioModel
             e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
             e.ToTable(t => t.HasCheckConstraint("ck_classification_rule_level", "organisation_id IS NULL OR project_id IS NULL"));
         });
+        b.Entity<SavedView>(e =>
+        {
+            e.ToTable("saved_view");
+            e.Property(x => x.Kind).HasConversion<string>();
+            e.Property(x => x.Content).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.UserId, x.Kind, x.Name }).IsUnique();
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
         b.Entity<HealthRule>(e =>
         {
             e.ToTable("health_rule");

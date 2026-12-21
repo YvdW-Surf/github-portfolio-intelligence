@@ -40,6 +40,25 @@ public class FlowMetricsTests
     private static ItemFlow Evaluate(FlowIssue issue, FlowRules? rules = null) => FlowMetrics.Evaluate(issue, Resolve, rules ?? FlowRules.None, Options);
 
     [Fact]
+    public void Ageing_work_is_older_than_85_percent_of_completed_items_and_the_trend_has_no_median_below_five()
+    {
+        // 20 items completed in one week after 1 to 20 days in progress, and one later after 3 days: the 85th percentile of the 21 is 17 days.
+        var done = Enumerable.Range(1, 20).Select(d => Evaluate(Issue(Card(("In progress", 10 - d), ("Done", 10))))).ToList();
+        var young = Evaluate(Issue(Card(("In progress", 30))));
+        var old = Evaluate(Issue(Card(("In progress", 1))));
+        var later = Evaluate(Issue(Card(("In progress", 15), ("Done", 18))));
+        var report = FlowMetrics.Report([.. done, young, old, later], Options);
+        Assert.Equal((1, 17.0), (report.Ageing, Math.Round(report.AgeingLimit!.Value, 2)));
+        Assert.True(FlowMetrics.IsAgeing(old, Now, report.AgeingLimit.Value));
+        var week = FlowMetrics.WeekOf(T0.AddDays(10), Amsterdam);
+        Assert.Equal(new WeekValue(week, 10.5, 20), report.CycleTrend.Single(w => w.Week == week));
+        // One item that week: counted, but no median.
+        Assert.Equal(new WeekValue(FlowMetrics.WeekOf(T0.AddDays(18), Amsterdam), null, 1), report.CycleTrend.Single(w => w.Count == 1));
+        // Fewer than 20 completed items: no limit, so nothing is called ageing.
+        Assert.Equal((0, null), (FlowMetrics.Report([.. done.Take(19), old], Options) is var few ? (few.Ageing, few.AgeingLimit) : default));
+    }
+
+    [Fact]
     public void Status_names_share_a_key_and_have_suggestions()
     {
         Assert.Equal(["done", "done", "in progress", "🟢", "🔴 🔴"], new[] { "✅ Done", "  DONE ", "🚧  In   Progress", "🟢", " 🔴  🔴 " }.Select(StatusKeys.Of));

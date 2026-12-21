@@ -79,6 +79,9 @@ public sealed record Coverage(int Used, int Total, IReadOnlyDictionary<LeftOut, 
 
 public sealed record WeekCount(DateOnly Week, int Count, int InBulk);
 
+/// <summary>Median cycle time of the items completed in a week, and how many items it is based on.</summary>
+public sealed record WeekValue(DateOnly Week, double? Median, int Count);
+
 public sealed record FlowReport(
     IReadOnlyList<WeekCount> Throughput, int Completed,
     Statistics CycleTime, Coverage CycleCoverage, MetricQuality CycleQuality,
@@ -87,7 +90,8 @@ public sealed record FlowReport(
     int Blocked, double BlockedDays,
     IReadOnlyDictionary<string, int> WorkTypes,
     double? FlowEfficiency, Coverage EfficiencyCoverage,
-    int Unmapped, IReadOnlyDictionary<string, int> UnmappedStatuses, int Excluded);
+    int Unmapped, IReadOnlyDictionary<string, int> UnmappedStatuses, int Excluded,
+    IReadOnlyList<WeekValue> CycleTrend, int Ageing, double? AgeingLimit);
 
 /// <summary>
 /// The flow metrics of <see href="../../docs/METRICS.md">METRICS.md</see>. Work is completed when it enters a DONE status and stays there
@@ -271,16 +275,28 @@ public static class FlowMetrics
         }).ToList();
 
         var unmapped = items.Where(i => i.UnmappedStatuses.Count > 0 && !i.IsExcluded).ToList();
+        var cycle = Statistics.Of(cycleUsed.Select(i => i.CycleDays!.Value));
+        var trend = weeks.Select(w =>
+        {
+            var days = cycleUsed.Where(i => WeekOf(i.CompletedAt!.Value, options.Zone) == w).Select(i => i.CycleDays!.Value).ToList();
+            // Like every median here: none below five items, so a quiet week shows its count only.
+            return new WeekValue(w, Statistics.Of(days).Median, days.Count);
+        }).ToList();
+        // Ageing: in progress for longer than 85% of the completed items took. Needs the 85th percentile, so 20 completed items.
+        var limit = cycle.P85;
         return new(throughput, completed.Count,
-            Statistics.Of(cycleUsed.Select(i => i.CycleDays!.Value)), cycleCoverage, QualityOf(cycleUsed, cycleCoverage),
+            cycle, cycleCoverage, QualityOf(cycleUsed, cycleCoverage),
             Statistics.Of(leadUsed.Select(i => i.LeadDays!.Value)), leadCoverage, QualityOf(leadUsed, leadCoverage),
             wip.Count, wipPerWeek, Statistics.Of(wip.Select(i => i.AgeDays(options.Now)).OfType<double>()),
             usable.Count(i => i.IsBlocked), usable.Where(i => i.IsBlocked).Sum(i => i.BlockedDays),
             completed.GroupBy(i => i.WorkType).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()),
             efficiencyUsed.Count == 0 ? null : efficiencyUsed.Sum(i => i.ActiveDays!.Value) / efficiencyUsed.Sum(i => i.CycleDays!.Value), efficiencyCoverage,
             unmapped.Count, unmapped.SelectMany(i => i.UnmappedStatuses).GroupBy(s => s).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToDictionary(g => g.Key, g => g.Count()),
-            items.Count(i => i.IsExcluded));
+            items.Count(i => i.IsExcluded),
+            trend, limit is null ? 0 : wip.Count(i => IsAgeing(i, options.Now, limit.Value)), limit);
     }
+
+    public static bool IsAgeing(ItemFlow item, DateTimeOffset now, double limit) => item.InProgress && item.AgeDays(now) > limit;
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
 

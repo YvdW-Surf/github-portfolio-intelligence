@@ -8,9 +8,20 @@ namespace Portfolio.Application;
 public sealed record FlowFilter(long? Organisation, long? Project, DateOnly? From, DateOnly? To);
 
 /// <param name="IsProjectLevel">Each board on its own. Otherwise every issue counts once, over all boards it is on in the selection.</param>
-public sealed record FlowView(DateOnly From, DateOnly To, bool IsProjectLevel, FlowReport Report);
+/// <param name="Previous">The period of the same length just before, for trends.</param>
+public sealed record FlowView(DateOnly From, DateOnly To, bool IsProjectLevel, FlowReport Report, DateOnly PreviousFrom, DateOnly PreviousTo, FlowSummary Previous);
 
-public enum FlowMetric { Completed, CycleTime, LeadTime, InProgress, Blocked, Unmapped, Excluded, FlowEfficiency }
+public enum FlowMetric { Completed, CycleTime, LeadTime, InProgress, Blocked, Unmapped, Excluded, FlowEfficiency, Ageing }
+
+/// <param name="Category">What the status meant with the mappings as they are now. Empty when it has no meaning yet.</param>
+/// <param name="StartIsKnown">False for the status a card had when first seen: it may have started earlier.</param>
+public sealed record PeriodView(string? Status, StatusCategory? Category, FlowActivity? Activity, DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, bool StartIsKnown, DataQuality Quality);
+
+/// <param name="IsOpen">The board is open and the card is not archived.</param>
+public sealed record CardHistoryView(long ProjectId, string ProjectTitle, bool IsOpen, IReadOnlyList<PeriodView> Periods);
+
+/// <param name="Item">The figures of the item; LeftOut says why it has no cycle time.</param>
+public sealed record WorkItemHistoryView(FlowItemView Item, WorkItemState State, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, IReadOnlyList<string> Labels, IReadOnlyList<CardHistoryView> Cards);
 
 /// <param name="LeftOut">Why the item does not count in the figure that was asked for. Empty when it counts.</param>
 /// <param name="AgeIsMinimum">The item was already in WIP when first seen: its age is at least this.</param>
@@ -24,8 +35,41 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
     public async Task<FlowView> ReportAsync(AccessScope scope, FlowFilter filter, CancellationToken ct)
     {
         var data = await LoadAsync(scope, filter, ct);
-        return new(data.From, data.To, filter.Project is not null, FlowMetrics.Report(data.Evaluate(data.Mappings), data.Options));
+        var items = data.Evaluate(data.Mappings);
+        var report = FlowMetrics.Report(items, data.Options);
+        var days = data.To.DayNumber - data.From.DayNumber + 1;
+        var (previousFrom, previousTo) = (data.From.AddDays(-days), data.From.AddDays(-1));
+        var previous = FlowMetrics.Report(items, data.Options with
+        {
+            From = FlowMetrics.StartOf(previousFrom, data.Options.Zone), To = FlowMetrics.StartOf(data.From, data.Options.Zone),
+        });
+        return new(data.From, data.To, filter.Project is not null, report, previousFrom, previousTo,
+            new FlowSummary(previous.Completed, previous.CycleTime.Median, previous.CycleCoverage.Share, previous.Unmapped));
     }
+
+    /// <summary>One issue with its periods on every board the user may see, and what each status means now.</summary>
+    public async Task<WorkItemHistoryView> HistoryAsync(AccessScope scope, long workItemId, CancellationToken ct)
+    {
+        var data = await LoadAsync(scope, new FlowFilter(null, null, null, null), ct, workItemId);
+        var issue = data.Issues.SingleOrDefault() ?? throw new RuleException("Work item not found.", RuleError.NotFound);
+        var item = data.Evaluate(data.Mappings).Single();
+        var set = new MappingSet(data.Mappings);
+        var ids = issue.Cards.Select(c => c.ProjectId).ToArray();
+        var titles = await db.Projects.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, ct);
+        var now = data.Options.Now;
+        return new(View(item, now, item.CycleLeftOut), issue.State, issue.CreatedAt, issue.ClosedAt, issue.Labels,
+            [.. issue.Cards.OrderByDescending(c => c.IsOpen).ThenBy(c => titles[c.ProjectId]).Select(c => new CardHistoryView(c.ProjectId, titles[c.ProjectId], c.IsOpen,
+                [.. c.Periods.OrderBy(p => p.StartedAt ?? DateTimeOffset.MinValue).Select(p =>
+                {
+                    var mapping = p.Status is null ? null : set.Resolve(c.ProjectId, c.OrganisationId, p.Status)?.Mapping;
+                    return new PeriodView(p.Status, mapping?.Category, mapping?.Activity, p.StartedAt, p.EndedAt, p.StartIsKnown, p.Quality);
+                })]))]);
+    }
+
+    private static FlowItemView View(ItemFlow i, DateTimeOffset now, LeftOut? leftOut) =>
+        new(i.Issue.WorkItemId, i.Issue.Title, i.Issue.Url, i.Issue.Repository, i.CurrentStatus, i.Category, i.WorkType,
+            i.CompletedAt, i.CycleDays, i.LeadDays, i.AgeDays(now), i.InProgress && i.WipStart is null, i.IsBlocked, i.BlockedDays,
+            i.Quality, i.CompletedInBulk, i.UnmappedStatuses, leftOut);
 
     public async Task<IReadOnlyList<FlowItemView>> ItemsAsync(AccessScope scope, FlowFilter filter, FlowMetric metric, CancellationToken ct)
     {
@@ -36,6 +80,7 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         // Completed items without a known completion time are listed with the left-out items, as in the coverage.
         bool Completed(ItemFlow i) => i.IsUsable && (InPeriod(i) || i.UnknownCompletionIn(o.From, o.To));
         var items = data.Evaluate(data.Mappings);
+        var limit = metric == FlowMetric.Ageing ? FlowMetrics.Report(items, o).AgeingLimit : null;
         var selected = metric switch
         {
             FlowMetric.Completed => items.Where(i => i.IsUsable && InPeriod(i)).Select(i => (i, (LeftOut?)null)),
@@ -44,13 +89,12 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
             FlowMetric.FlowEfficiency => items.Where(Completed).Select(i => (i, i.EfficiencyLeftOut)),
             FlowMetric.InProgress => items.Where(i => i.InProgress).Select(i => (i, (LeftOut?)null)),
             FlowMetric.Blocked => items.Where(i => i.IsUsable && i.IsBlocked).Select(i => (i, (LeftOut?)null)),
+            FlowMetric.Ageing => items.Where(i => limit is not null && FlowMetrics.IsAgeing(i, now, limit.Value)).Select(i => (i, (LeftOut?)null)),
             FlowMetric.Unmapped => items.Where(i => i.UnmappedStatuses.Count > 0 && !i.IsExcluded).Select(i => (i, (LeftOut?)LeftOut.Unmapped)),
             _ => items.Where(i => i.IsExcluded).Select(i => (i, (LeftOut?)LeftOut.Excluded)),
         };
         return [.. selected.OrderBy(x => x.Item2 is not null).ThenByDescending(x => x.i.CompletedAt ?? DateTimeOffset.MinValue).ThenByDescending(x => x.i.AgeDays(now) ?? 0)
-            .Select(x => new FlowItemView(x.i.Issue.WorkItemId, x.i.Issue.Title, x.i.Issue.Url, x.i.Issue.Repository, x.i.CurrentStatus, x.i.Category, x.i.WorkType,
-                x.i.CompletedAt, x.i.CycleDays, x.i.LeadDays, x.i.AgeDays(now), x.i.InProgress && x.i.WipStart is null, x.i.IsBlocked, x.i.BlockedDays,
-                x.i.Quality, x.i.CompletedInBulk, x.i.UnmappedStatuses, x.Item2))];
+            .Select(x => View(x.i, now, x.Item2))];
     }
 
     internal sealed record Loaded(IReadOnlyList<FlowIssue> Issues, List<StatusMapping> Mappings, FlowRules Rules, FlowOptions Options, DateOnly From, DateOnly To)
@@ -70,7 +114,8 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
     private const int MaxDays = 5 * 366;
 
     /// <summary>Issues on visible boards, with their periods. Pull requests and drafts are left out, as decided on 2026-12-21.</summary>
-    internal async Task<Loaded> LoadAsync(AccessScope scope, FlowFilter filter, CancellationToken ct)
+    /// <param name="workItemId">Only this issue, for its history.</param>
+    internal async Task<Loaded> LoadAsync(AccessScope scope, FlowFilter filter, CancellationToken ct, long? workItemId = null)
     {
         var settings = await db.Settings.AsNoTracking().Where(s => s.OrganisationId == null).ToListAsync(ct);
         string Setting(string key) => SettingCatalogue.Resolve(SettingCatalogue.Find(key)!, settings, null);
@@ -91,12 +136,13 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         var cards = await (from i in db.BoardItems(scope).AsNoTracking()
                            join p in projects on i.ProjectId equals p.Id
                            join w in db.WorkItems on i.WorkItemId equals (long?)w.Id
-                           where w.Kind == WorkItemKind.Issue && w.MissingSince == null
+                           where w.Kind == WorkItemKind.Issue && w.MissingSince == null && (workItemId == null || w.Id == workItemId)
                            // An archived card no longer counts as being on the board, like a card on a closed board.
                            select new { CardId = i.Id, i.ProjectId, p.OrganisationId, IsOpen = !p.IsClosed && !i.IsArchived, Work = w }).ToListAsync(ct);
         var periods = (await (from x in db.StatusPeriods.AsNoTracking()
                               join i in db.BoardItems(scope) on x.ProjectItemId equals i.Id
                               join p in projects on i.ProjectId equals p.Id
+                              where workItemId == null || i.WorkItemId == workItemId
                               select x).ToListAsync(ct)).ToLookup(x => x.ProjectItemId);
         var issues = cards.GroupBy(c => c.Work.Id).Select(g =>
         {

@@ -53,6 +53,7 @@ public static class Registration
         services.AddScoped<FlowService>();
         services.AddScoped<FlowConfigurationService>();
         services.AddScoped<HealthService>();
+        services.AddScoped<SavedViewService>();
         return services;
     }
 
