@@ -19,6 +19,8 @@ public static class SettingCatalogue
     public const string StaleCriticalMonths = "stale.criticalMonths";
     public const string TimeZone = "reporting.timeZone";
     public const string DailySyncTime = "sync.dailyTime";
+    public const string ExcludeNotPlanned = "flow.excludeNotPlanned";
+    public const string BulkSize = "flow.bulkSize";
 
     public static readonly IReadOnlyList<SettingDefinition> All =
     [
@@ -28,6 +30,10 @@ public static class SettingCatalogue
             v => TimeZoneInfo.TryFindSystemTimeZoneById(v, out _) ? null : "Enter a time zone name such as Europe/Amsterdam."),
         new(DailySyncTime, "Daily synchronisation time", "Local time in the reporting time zone, as hours and minutes.", "06:00", false,
             v => TimeOnly.TryParseExact(v, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ? null : "Enter a time such as 06:00."),
+        new(ExcludeNotPlanned, "Leave out issues closed as not planned", "Issues closed as \"not planned\" or \"duplicate\" count as excluded in flow figures. Enter true or false.", "true", false,
+            v => v is "true" or "false" ? null : "Enter true or false."),
+        new(BulkSize, "Bulk change size", "This many cards or more moved to one status on a project within ten minutes are marked as a bulk change.", "10", false,
+            v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 2 and <= 1000 ? null : "Enter a whole number from 2 to 1000."),
     ];
 
     public static SettingDefinition? Find(string key) => All.FirstOrDefault(d => d.Key == key);

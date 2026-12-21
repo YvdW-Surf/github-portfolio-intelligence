@@ -116,6 +116,61 @@ namespace Portfolio.Infrastructure.Migrations
                     b.ToTable("audit_log", (string)null);
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.ClassificationRule", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("MatchOn")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("match_on");
+
+                    b.Property<string>("MatchValue")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("match_value");
+
+                    b.Property<long?>("OrganisationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("organisation_id");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer")
+                        .HasColumnName("priority");
+
+                    b.Property<long?>("ProjectId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("purpose");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("text")
+                        .HasColumnName("result");
+
+                    b.HasKey("Id")
+                        .HasName("pk_classification_rule");
+
+                    b.HasIndex("OrganisationId")
+                        .HasDatabaseName("ix_classification_rule_organisation_id");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_classification_rule_project_id");
+
+                    b.ToTable("classification_rule", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_classification_rule_level", "organisation_id IS NULL OR project_id IS NULL");
+                        });
+                });
+
             modelBuilder.Entity("Portfolio.Domain.EventRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -771,6 +826,66 @@ namespace Portfolio.Infrastructure.Migrations
                     b.ToTable("setting", (string)null);
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.StatusMapping", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Activity")
+                        .HasColumnType("text")
+                        .HasColumnName("activity");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<long>("ConfirmedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<long?>("OrganisationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("organisation_id");
+
+                    b.Property<long?>("ProjectId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("StatusKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_status_mapping");
+
+                    b.HasIndex("ConfirmedBy")
+                        .HasDatabaseName("ix_status_mapping_confirmed_by");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_status_mapping_project_id");
+
+                    b.HasIndex("OrganisationId", "ProjectId", "StatusKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_status_mapping_organisation_id_project_id_status_key");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganisationId", "ProjectId", "StatusKey"), false);
+
+                    b.ToTable("status_mapping", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_status_mapping_level", "organisation_id IS NULL OR project_id IS NULL");
+                        });
+                });
+
             modelBuilder.Entity("Portfolio.Domain.StatusPeriod", b =>
                 {
                     b.Property<long>("Id")
@@ -1190,6 +1305,19 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasConstraintName("fk_audit_log_app_user_user_id");
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.ClassificationRule", b =>
+                {
+                    b.HasOne("Portfolio.Domain.Organisation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .HasConstraintName("fk_classification_rule_organisation_organisation_id");
+
+                    b.HasOne("Portfolio.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .HasConstraintName("fk_classification_rule_project_project_id");
+                });
+
             modelBuilder.Entity("Portfolio.Domain.EventRecord", b =>
                 {
                     b.HasOne("Portfolio.Domain.Project", null)
@@ -1328,6 +1456,26 @@ namespace Portfolio.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("OrganisationId")
                         .HasConstraintName("fk_setting_organisation_organisation_id");
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.StatusMapping", b =>
+                {
+                    b.HasOne("Portfolio.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedBy")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_status_mapping_app_user_confirmed_by");
+
+                    b.HasOne("Portfolio.Domain.Organisation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .HasConstraintName("fk_status_mapping_organisation_organisation_id");
+
+                    b.HasOne("Portfolio.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .HasConstraintName("fk_status_mapping_project_project_id");
                 });
 
             modelBuilder.Entity("Portfolio.Domain.StatusPeriod", b =>

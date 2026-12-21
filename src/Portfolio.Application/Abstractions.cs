@@ -24,6 +24,8 @@ public interface IPortfolioDb : IAsyncDisposable
     DbSet<StatusPeriod> StatusPeriods { get; }
     DbSet<RepositorySnapshot> RepositorySnapshots { get; }
     DbSet<ProjectSnapshot> ProjectSnapshots { get; }
+    DbSet<StatusMapping> StatusMappings { get; }
+    DbSet<ClassificationRule> ClassificationRules { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Runs the work in a transaction that only one caller at a time can hold for the same name.</summary>
     Task<T> ExclusiveAsync<T>(string name, Func<Task<T>> work, CancellationToken ct);
@@ -51,4 +53,4 @@ public class RuleException(string message, RuleError kind = RuleError.Invalid) :
     public RuleError Kind { get; } = kind;
 }
 
-public enum RuleError { Invalid, NotFound, Conflict, Unavailable }
+public enum RuleError { Invalid, NotFound, Conflict, Unavailable, Forbidden }
