@@ -17,7 +17,10 @@ const queries: QueryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MantineProvider theme={createTheme({ primaryColor: 'blue', defaultRadius: 'md' })} defaultColorScheme="auto">
-      <QueryClientProvider client={queries}><BrowserRouter><App /></BrowserRouter></QueryClientProvider>
+      <QueryClientProvider client={queries}>
+        {/* Filters are fields that live in the address: a delayed update would undo a tick for a moment and lose fast clicks. */}
+        <BrowserRouter useTransitions={false}><App /></BrowserRouter>
+      </QueryClientProvider>
     </MantineProvider>
   </StrictMode>,
 );
