@@ -42,7 +42,7 @@ export function ProjectPage() {
   const items = (metric: string) => `/flow/items?metric=${metric}&project=${id}`;
   return (
     <Page title={project?.title ?? 'Project'} description={project ? `${project.organisation} · ${plural(project.items, 'card')}${project.isClosed ? ' · closed' : ''}` : undefined}>
-      {project && <Group><GitHubLink href={project.url} /><Anchor component={Link} to={`/flow?project=${id}`}>Flow analytics for this board</Anchor></Group>}
+      {project && <Group><GitHubLink href={project.url} /><Anchor component={Link} to={`/flow?project=${id}`}>Flow analytics for this board</Anchor><Anchor component={Link} to={`/sprints?project=${id}`}>Sprint report</Anchor></Group>}
       <Loaded query={flow}>
         {({ report: r, from, to }) => (
           <Stack gap="xs">
@@ -177,7 +177,7 @@ export function WorkItemPage() {
                   <Table.Tbody>{c.periods.map((p, i) => (
                     <Table.Tr key={i}>
                       <Table.Td>{p.status ?? 'No status'}</Table.Td>
-                      <Table.Td>{p.status ? <CategoryLabel mapping={{ category: p.category, activity: p.activity }} /> : '–'}</Table.Td>
+                      <Table.Td>{p.status ? <CategoryLabel mapping={{ category: p.category, activity: p.activity, afterDevelopment: null }} /> : '–'}</Table.Td>
                       <Table.Td>{p.startedAt ? formatDate(p.startedAt, true) : '–'}{!p.startIsKnown && <Text size="xs" c="dimmed">First seen then; may have started earlier</Text>}{p.quality === 'Observed' && <Text size="xs" c="dimmed">Observed between syncs</Text>}</Table.Td>
                       <Table.Td>{p.endedAt ? formatDate(p.endedAt, true) : 'Now'}</Table.Td>
                       <Table.Td ta="right">{duration(p.startedAt, p.endedAt)}</Table.Td>

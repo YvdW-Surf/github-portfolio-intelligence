@@ -25,6 +25,7 @@ flowchart LR
 | Projects | Searchable list, then detail | Everyone |
 | Repositories | Searchable list, then detail | Everyone |
 | Flow analytics | Compare organisations, projects, periods and work types | Everyone |
+| Sprint report | One board per sprint: counts, lead times, SLE, ageing, forecast | Everyone |
 | Relationships | Table first, graph as an option | Everyone; editing for Editors |
 | Discovery report | What was found, what could not be read, and messages of the latest synchronisation | Everyone |
 | Configuration | Statuses, work types, blocked rules and health weights per level | Editors |

@@ -161,3 +161,38 @@ Each case gets a fixed example with a known answer:
 8. Closed as not planned or duplicate
 9. A week boundary and a daylight saving change
 10. Health score with unknown, switched-off and inapplicable indicators
+
+## 8. Sprint report
+
+**Decided on 2026-12-28.** One board at a time, issues only, numbers of items without estimates, and calendar days. An iteration gives only the dates of a sprint and what was planned. Everything else comes from the status moves within those dates, for every issue on the board, because iterations are not always kept up to date. A board without iterations gets fixed periods of two weeks from a Monday.
+
+### Stages
+
+| Stage | Statuses |
+|---|---|
+| In development | WIP statuses, except the ones below |
+| Delivered | Development is finished: "Delivered", "Ready for release", "External testing", "To be deployed", "To be released", and every WIP column to the right of "Delivered" on that board |
+| Done | DONE statuses |
+
+A status mapping can say otherwise, on any level: "After development" or "Still in development". This changes only the sprint report. For flow analytics both are WIP.
+
+### Figures
+
+| Figure | Calculation |
+|---|---|
+| Started | First move into development, within the sprint |
+| Still in progress | In development at the end of the sprint, or now while it runs. Closed issues are left out |
+| Carried over | The part of it that started before the sprint |
+| Delivered | Last delivery within the sprint. An item that goes to DONE without being delivered counts as delivered on that day |
+| Done | Entered DONE within the sprint and stayed there |
+| Returned | Moved from delivered or done back to development or to do |
+| Development lead time | Started until delivered. Left out: items that skipped a step, or whose start is not known |
+| Release lead time | Delivered until done. Left out in the same cases |
+| Planned | In this iteration at some moment after the sprint began |
+| Unplanned | Delivered in the sprint without being planned in it |
+
+- **Suggested SLE:** the 85th percentile of the development lead time over the last six months, in whole days. With fewer than 20 items it uses twelve months; with fewer than 20 there too, there is none. Release has its own figure.
+- **Work item age:** days since the start for items in development, and since the delivery for items waiting for release.
+- **Forecast:** draws random days from the last six months until the length of a sprint is reached, 10,000 times. The figure is what 85% of those runs reach. Bulk changes are left out. The same data gives the same answer. Needs 20 deliveries.
+- **Cumulative flow:** items per stage at the end of each of the last 26 weeks. Done counts from the start of the chart.
+- **What GitHub does not tell:** it keeps no history of the iteration of a card. The synchronisation records changes from the first run with this report. For sprints before that, a card that moved on to a later sprint is missing from Planned.

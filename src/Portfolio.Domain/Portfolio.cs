@@ -60,6 +60,32 @@ public class Project : IOrganisationData
     /// <summary>Checkpoint: the project's update time when its cards were last read without problems. Moving a card changes it.</summary>
     public DateTimeOffset? ItemsReadFor { get; set; }
     public List<ProjectStatus> Statuses { get; } = [];
+    public List<ProjectIteration> Iterations { get; } = [];
+}
+
+/// <summary>A sprint, from the iteration field of a board.</summary>
+public class ProjectIteration
+{
+    public long Id { get; set; }
+    public long ProjectId { get; set; }
+    /// <summary>Unique within the board only.</summary>
+    public required string GitHubId { get; set; }
+    public string Title { get; set; } = "";
+    public DateOnly StartDate { get; set; }
+    public int Days { get; set; }
+    public DateTimeOffset? MissingSince { get; set; }
+}
+
+/// <summary>
+/// A card that was in an iteration. GitHub keeps only the present value, so a card that moves on to the next sprint would seem never to
+/// have been planned in this one. A row therefore stays, with the moment the change was noticed.
+/// </summary>
+public class PlannedItem
+{
+    public long IterationId { get; set; }
+    public long ProjectItemId { get; set; }
+    public DateTimeOffset FirstSeen { get; set; }
+    public DateTimeOffset? RemovedAt { get; set; }
 }
 
 /// <summary>Names stay after removal from the board, because history refers to them.</summary>

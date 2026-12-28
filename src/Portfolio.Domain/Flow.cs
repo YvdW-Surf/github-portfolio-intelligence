@@ -21,6 +21,9 @@ public class StatusMapping
     public required string StatusKey { get; set; }
     public StatusCategory Category { get; set; }
     public FlowActivity? Activity { get; set; }
+    /// <summary>Development is finished in this WIP status. Empty lets <see cref="DeliveredStatuses"/> decide.</summary>
+    public bool? AfterDevelopment { get; set; }
+    public Mapping ToMapping() => new(Category, Activity, AfterDevelopment);
     public long ConfirmedBy { get; set; }
     public DateTimeOffset ConfirmedAt { get; set; }
 }
@@ -44,7 +47,7 @@ public class ClassificationRule
 
 public enum MappingLevel { Portfolio, Organisation, Project }
 
-public sealed record Mapping(StatusCategory Category, FlowActivity? Activity);
+public sealed record Mapping(StatusCategory Category, FlowActivity? Activity, bool? AfterDevelopment = null);
 
 public static class StatusKeys
 {
@@ -93,17 +96,17 @@ public sealed class MappingSet(IEnumerable<StatusMapping> mappings)
     public (Mapping Mapping, MappingLevel Level)? Resolve(long projectId, long organisationId, string status)
     {
         var key = StatusKeys.Of(status);
-        if (all.TryGetValue((null, projectId, key), out var m)) return (new(m.Category, m.Activity), MappingLevel.Project);
-        if (all.TryGetValue((organisationId, null, key), out m)) return (new(m.Category, m.Activity), MappingLevel.Organisation);
-        if (all.TryGetValue((null, null, key), out m)) return (new(m.Category, m.Activity), MappingLevel.Portfolio);
+        if (all.TryGetValue((null, projectId, key), out var m)) return (m.ToMapping(), MappingLevel.Project);
+        if (all.TryGetValue((organisationId, null, key), out m)) return (m.ToMapping(), MappingLevel.Organisation);
+        if (all.TryGetValue((null, null, key), out m)) return (m.ToMapping(), MappingLevel.Portfolio);
         return null;
     }
 
     /// <summary>The mapping a level would inherit from the levels above it.</summary>
     public (Mapping Mapping, MappingLevel Level)? Inherited(long? organisationId, long? projectId, long? projectOrganisationId, string key)
     {
-        if (projectId is not null && all.TryGetValue((projectOrganisationId, null, key), out var m)) return (new(m.Category, m.Activity), MappingLevel.Organisation);
-        if ((projectId is not null || organisationId is not null) && all.TryGetValue((null, null, key), out m)) return (new(m.Category, m.Activity), MappingLevel.Portfolio);
+        if (projectId is not null && all.TryGetValue((projectOrganisationId, null, key), out var m)) return (m.ToMapping(), MappingLevel.Organisation);
+        if ((projectId is not null || organisationId is not null) && all.TryGetValue((null, null, key), out m)) return (m.ToMapping(), MappingLevel.Portfolio);
         return null;
     }
 }

@@ -40,7 +40,7 @@ public sealed class FakePortfolio : HttpMessageHandler
         public List<(long Id, string Name, string Path, string[] Conclusions)> Workflows = [];
     }
 
-    public sealed record Card(string Id, string? Status, Repo? Repo, Item? Item, bool Archived = false, DateTimeOffset? Updated = null, string? Draft = null);
+    public sealed record Card(string Id, string? Status, Repo? Repo, Item? Item, bool Archived = false, DateTimeOffset? Updated = null, string? Draft = null, string? Iteration = null);
 
     public sealed class Board(string owner, int number, string title)
     {
@@ -55,6 +55,8 @@ public sealed class FakePortfolio : HttpMessageHandler
         /// <summary>What GitHub reports as the total, when it differs from the list it returns.</summary>
         public int? LinkedTotal;
         public List<Card> Cards = [];
+        /// <summary>The iteration field, here named Sprint. The first one is running or to come, as GitHub separates them from completed ones.</summary>
+        public List<(string Id, string Title, DateOnly Start, int Days)> Iterations = [];
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -105,6 +107,7 @@ public sealed class FakePortfolio : HttpMessageHandler
                     items = Page(board.Cards.Select(c => (object)new
                     {
                         id = c.Id, isArchived = c.Archived, createdAt = Day.AddDays(-30), updatedAt = c.Updated ?? Day, fieldValueByName = c.Status is null ? null : new { name = c.Status },
+                        iteration = c.Iteration is null || !body.GetProperty("variables").GetProperty("hasIterations").GetBoolean() || Variable("iteration") != "Sprint" ? null : new { iterationId = c.Iteration },
                         content = c.Draft is { } draft ? new Dictionary<string, object?> { ["__typename"] = "DraftIssue", ["id"] = "D_" + c.Id, ["title"] = draft, ["createdAt"] = Day, ["updatedAt"] = Day }
                             : c.Repo is null ? null : Content(c.Repo, Current(c.Repo, c.Item!)),
                     })),
@@ -138,6 +141,7 @@ public sealed class FakePortfolio : HttpMessageHandler
                     {
                         id = b.Id, number = b.Number, title = b.Title, shortDescription = (string?)null, url = "https://github.test/p", @public = !b.Private, closed = false, updatedAt = b.Updated,
                         repositories = new { totalCount = b.LinkedTotal ?? b.Linked.Count, nodes = b.Linked.Select(r => new { id = r.Id }) }, field = new { options = b.Statuses.Select(s => new { name = s }) },
+                        fields = new { nodes = b.Iterations.Count == 0 ? [new { }] : new object[] { new { }, new { name = "Sprint", configuration = new { iterations = b.Iterations.Take(1).Select(Iteration), completedIterations = b.Iterations.Skip(1).Select(Iteration) } } } },
                     })),
                 },
             });
@@ -193,6 +197,7 @@ public sealed class FakePortfolio : HttpMessageHandler
 
     private HttpResponseMessage? Fails(string part) =>
         Failing.Contains(part) ? Json(new { data = (object?)null, errors = new[] { new { type = "FORBIDDEN", message = $"No permission for {part}" } } }) : null;
+    private static object Iteration((string Id, string Title, DateOnly Start, int Days) i) => new { id = i.Id, title = i.Title, startDate = i.Start.ToString("yyyy-MM-dd"), duration = i.Days };
     private static object Total(int n) => new { totalCount = n };
     private static object Page(IEnumerable<object> nodes) => new { pageInfo = new { hasNextPage = false, endCursor = (string?)null }, nodes };
     private static HttpResponseMessage Data(object data) => Json(new { data });

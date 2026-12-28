@@ -17,12 +17,15 @@ const repository = (name, issues) => ({
 const issue = { __typename: 'Issue', id: 'I_1', number: 1, title: 'First ticket', url: 'https://github.test/i', state: 'OPEN', createdAt: day, closedAt: null, updatedAt: day, stateReason: null, issueType: null,
   repository: { id: 'R_gateway', nameWithOwner: 'demo-organisation/gateway', visibility: 'PUBLIC' }, labels: { nodes: [] },
   timelineItems: { nodes: [{ isCrossRepository: true, source: { repository: { id: 'R_handbook' } } }] } };
+// Two weeks each, counted from today, so that the second one is always running.
+const sprint = (id, title, days) => ({ id, title, duration: 14, startDate: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10) });
 const board = { id: 'P_1', number: 1, title: 'Roadmap', shortDescription: null, url: 'https://github.test/p', public: true, closed: false, updatedAt: day,
-  repositories: { totalCount: 0, nodes: [] }, field: { options: [{ name: 'To do' }, { name: 'Done' }] } };
+  repositories: { totalCount: 0, nodes: [] }, field: { options: [{ name: 'To do' }, { name: 'Done' }] },
+  fields: { nodes: [{}, { name: 'Sprint', configuration: { iterations: [sprint('it2', 'Sprint 2', -3)], completedIterations: [sprint('it1', 'Sprint 1', -17)] } }] } };
 const answer = (query) => query.includes('nodes(ids') ? { nodes: [{ id: 'I_1', timelineItems: page({ id: 'E_1', createdAt: day, previousStatus: null, status: 'To do', wasAutomated: false, project: { id: 'P_1' } }) }] }
   : query.includes('projectsV2') ? { organization: { projectsV2: page(board) } }
   : query.includes('{organization') ? { organization: { repositories: page(repository('gateway', 1), repository('handbook', 0)) } }
-  : query.includes('node(id') ? { node: { items: page({ id: 'C_1', isArchived: false, createdAt: day, updatedAt: day, fieldValueByName: { name: 'To do' }, content: issue }) } }
+  : query.includes('node(id') ? { node: { items: page({ id: 'C_1', isArchived: false, createdAt: day, updatedAt: day, fieldValueByName: { name: 'To do' }, iteration: { iterationId: 'it2' }, content: issue }) } }
   : { repository: { issues: page(issue) } };
 
 createServer(async (request, response) => {

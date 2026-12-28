@@ -380,6 +380,37 @@
         }
       }
     },
+    "/api/sprints": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getSprints",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SprintReportView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/statuses": {
       "get": {
         "tags": [
@@ -1391,6 +1422,21 @@
           }
         }
       },
+      "BoardStatus": {
+        "required": [
+          "name",
+          "stage"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/SprintStage"
+          }
+        }
+      },
       "CardHistoryView": {
         "required": [
           "projectId",
@@ -1877,6 +1923,33 @@
           }
         }
       },
+      "Forecast": {
+        "required": [
+          "days",
+          "atLeast85",
+          "atLeast50",
+          "basedOnDays"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "atLeast85": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "atLeast50": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "basedOnDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "GitHubConnectionView": {
         "required": [
           "isConfigured",
@@ -2097,6 +2170,12 @@
               {
                 "$ref": "#/components/schemas/FlowActivity"
               }
+            ]
+          },
+          "afterDevelopment": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }
@@ -2364,7 +2443,8 @@
           "unreadable",
           "statuses",
           "repositories",
-          "missingSince"
+          "missingSince",
+          "hasIterations"
         ],
         "type": "object",
         "properties": {
@@ -2433,6 +2513,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "hasIterations": {
+            "type": "boolean"
           }
         }
       },
@@ -3035,6 +3118,39 @@
           }
         }
       },
+      "ServiceLevel": {
+        "required": [
+          "days",
+          "median",
+          "items",
+          "months"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "median": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "months": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SessionUser": {
         "required": [
           "id",
@@ -3196,6 +3312,407 @@
           }
         }
       },
+      "SprintFigures": {
+        "required": [
+          "period",
+          "isRunning",
+          "started",
+          "inProgress",
+          "carriedOver",
+          "delivered",
+          "done",
+          "returned",
+          "planned",
+          "plannedDelivered",
+          "unplanned",
+          "development",
+          "release",
+          "withinTarget",
+          "skippedDevelopment",
+          "skippedDelivery",
+          "inBulk"
+        ],
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/SprintPeriod"
+          },
+          "isRunning": {
+            "type": "boolean"
+          },
+          "started": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "inProgress": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "carriedOver": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "delivered": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "returned": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "planned": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "plannedDelivered": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "unplanned": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "development": {
+            "$ref": "#/components/schemas/Statistics"
+          },
+          "release": {
+            "$ref": "#/components/schemas/Statistics"
+          },
+          "withinTarget": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "skippedDevelopment": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "skippedDelivery": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "inBulk": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "SprintItemView": {
+        "required": [
+          "workItemId",
+          "title",
+          "url",
+          "repository",
+          "workType",
+          "status",
+          "stage",
+          "startedAt",
+          "deliveredAt",
+          "doneAt",
+          "developmentDays",
+          "releaseDays",
+          "ageDays",
+          "ageIsMinimum",
+          "sprints",
+          "skippedDevelopment",
+          "skippedDelivery",
+          "labels"
+        ],
+        "type": "object",
+        "properties": {
+          "workItemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repository": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "workType": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/SprintStage"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "doneAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "developmentDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "releaseDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "ageDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "ageIsMinimum": {
+            "type": "boolean"
+          },
+          "sprints": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skippedDevelopment": {
+            "type": "boolean"
+          },
+          "skippedDelivery": {
+            "type": "boolean"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SprintPeriod": {
+        "required": [
+          "iterationId",
+          "title",
+          "firstDay",
+          "lastDay",
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "iterationId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "firstDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "lastDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SprintReport": {
+        "required": [
+          "sprints",
+          "developmentTarget",
+          "releaseTarget",
+          "forecast",
+          "flow"
+        ],
+        "type": "object",
+        "properties": {
+          "sprints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SprintFigures"
+            }
+          },
+          "developmentTarget": {
+            "$ref": "#/components/schemas/ServiceLevel"
+          },
+          "releaseTarget": {
+            "$ref": "#/components/schemas/ServiceLevel"
+          },
+          "forecast": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Forecast"
+              }
+            ]
+          },
+          "flow": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageCount"
+            }
+          }
+        }
+      },
+      "SprintReportView": {
+        "required": [
+          "projectId",
+          "title",
+          "hasIterations",
+          "statuses",
+          "leftOut",
+          "report",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "hasIterations": {
+            "type": "boolean"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardStatus"
+            }
+          },
+          "leftOut": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "report": {
+            "$ref": "#/components/schemas/SprintReport"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SprintItemView"
+            }
+          }
+        }
+      },
+      "SprintStage": {
+        "enum": [
+          "Backlog",
+          "Development",
+          "Delivered",
+          "Done"
+        ]
+      },
+      "StageCount": {
+        "required": [
+          "week",
+          "development",
+          "delivered",
+          "done"
+        ],
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date"
+          },
+          "development": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delivered": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Statistics": {
         "required": [
           "count",
@@ -3278,6 +3795,12 @@
               {
                 "$ref": "#/components/schemas/FlowActivity"
               }
+            ]
+          },
+          "afterDevelopment": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }

@@ -25,6 +25,15 @@ internal static class PortfolioModel
             e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId).OnDelete(DeleteBehavior.Restrict);
         });
         b.Entity<ProjectStatus>(e => { e.ToTable("project_status"); e.HasIndex(x => new { x.ProjectId, x.Name }).IsUnique(); });
+        b.Entity<ProjectIteration>(e => { e.ToTable("project_iteration"); e.Property(x => x.GitHubId).HasColumnName("github_id"); e.HasIndex(x => new { x.ProjectId, x.GitHubId }).IsUnique(); });
+        b.Entity<PlannedItem>(e =>
+        {
+            e.ToTable("planned_item");
+            e.HasKey(x => new { x.IterationId, x.ProjectItemId });
+            e.HasIndex(x => x.ProjectItemId);
+            e.HasOne<ProjectIteration>().WithMany().HasForeignKey(x => x.IterationId);
+            e.HasOne<ProjectItem>().WithMany().HasForeignKey(x => x.ProjectItemId);
+        });
         b.Entity<ProjectRepository>(e =>
         {
             e.ToTable("project_repository");

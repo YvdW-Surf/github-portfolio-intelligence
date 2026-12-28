@@ -30,6 +30,19 @@ Every figure and every count is a link. It opens the items behind it, with the s
 - **Estimated** or **Incomplete** says how far the data can be trusted. [METRICS.md](METRICS.md) explains every rule.
 - **Health** is a score from 0 to 100. Select it to see each part of the calculation. Unknown parts are left out, and the score is marked incomplete.
 
+## Sprint report
+
+**Sprint report** shows one board per sprint. Sprints come from the iterations of the board; without iterations it uses periods of two weeks. The counts follow the moves of issues on the board, also when an issue was never put in the iteration.
+
+- **Started, still in progress, delivered, done:** select a figure to list its items below it.
+- **Development lead time** runs from started to delivered, **release lead time** from delivered to done. Each says for how many items it is known. Items that skip a column have no lead time; "How well the board was kept" counts them.
+- **Suggested SLE** (service level expectation): 85% of past items were delivered within this many days. Use it as a starting point for a team agreement.
+- **Work item age** shows open work against that SLE. Items close to or above the line are worth discussing first.
+- **Waiting for release** shows what is delivered but not done, and for how long.
+- **Forecast** says how many items the team will probably deliver in a next sprint, from its own pace.
+
+The line under the sprint choice names which columns count as in development, delivered and done. If that is wrong for a board, an editor can set it under **Configuration** on the level of that project: "After development" or "Still in development".
+
 ## Filters, views and exports
 
 - **Search** looks through everything known about every item, also what no column shows: descriptions, topics, labels, board names, tags. Several words must all match, in any order.
