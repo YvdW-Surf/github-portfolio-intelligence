@@ -3156,6 +3156,14 @@
           }
         }
       },
+      "ScopeState": {
+        "enum": [
+          "NotRecorded",
+          "Pending",
+          "Recorded",
+          null
+        ]
+      },
       "ServiceLevel": {
         "required": [
           "days",
@@ -3368,7 +3376,11 @@
           "withinTarget",
           "skippedDevelopment",
           "skippedDelivery",
-          "inBulk"
+          "inBulk",
+          "scope",
+          "scopeAtStart",
+          "scopeAdded",
+          "scopeRemoved"
         ],
         "type": "object",
         "properties": {
@@ -3469,6 +3481,37 @@
             }
           },
           "inBulk": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ScopeState"
+              }
+            ]
+          },
+          "scopeAtStart": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "scopeAdded": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "scopeRemoved": {
             "type": "array",
             "items": {
               "type": "integer",

@@ -29,7 +29,7 @@ internal static class PortfolioModel
         b.Entity<PlannedItem>(e =>
         {
             e.ToTable("planned_item");
-            e.HasKey(x => new { x.IterationId, x.ProjectItemId });
+            e.HasIndex(x => new { x.IterationId, x.ProjectItemId }).IsUnique().HasFilter("removed_at IS NULL");
             e.HasIndex(x => x.ProjectItemId);
             e.HasOne<ProjectIteration>().WithMany().HasForeignKey(x => x.IterationId);
             e.HasOne<ProjectItem>().WithMany().HasForeignKey(x => x.ProjectItemId);

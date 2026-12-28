@@ -39,6 +39,7 @@ Every figure and every count is a link. It opens the items behind it, with the s
 - **Development lead time** runs from started to delivered, **release lead time** from delivered to done. Each says for how many items it is known. Items that skip a column have no lead time; "How well the board was kept" counts them.
 - **Suggested SLE** (service level expectation): 85% of past items were delivered within this many days. Use it as a starting point for a team agreement.
 - **Work item age** shows open work against that SLE. Items close to or above the line are worth discussing first.
+- **Scope change** shows what was in the sprint at its start, what was added or removed later, and how much of each was delivered. It works for sprints that began after this was installed, and needs the daily synchronisation.
 - **Time per column** shows where work spends its time, over six months and in the chosen sprint. **Slowest deliveries** shows the same for the five items that took longest.
 - **Waiting for release** shows what is delivered but not done, and for how long.
 - **Forecast** says how many items the team will probably deliver in a next sprint, from its own pace.

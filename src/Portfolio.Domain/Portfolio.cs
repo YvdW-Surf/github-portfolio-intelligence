@@ -74,14 +74,18 @@ public class ProjectIteration
     public DateOnly StartDate { get; set; }
     public int Days { get; set; }
     public DateTimeOffset? MissingSince { get; set; }
+    /// <summary>The first synchronisation after the first day. What was in the sprint then is its scope at the start.</summary>
+    public DateTimeOffset? ScopeFixedAt { get; set; }
 }
 
 /// <summary>
-/// A card that was in an iteration. GitHub keeps only the present value, so a card that moves on to the next sprint would seem never to
+/// One stay of a card in an iteration. GitHub keeps only the present value, so a card that moves on to the next sprint would seem never to
 /// have been planned in this one. A row therefore stays, with the moment the change was noticed.
+/// A card that comes back gets a new row, so at most one row per card and iteration has no end.
 /// </summary>
 public class PlannedItem
 {
+    public long Id { get; set; }
     public long IterationId { get; set; }
     public long ProjectItemId { get; set; }
     public DateTimeOffset FirstSeen { get; set; }

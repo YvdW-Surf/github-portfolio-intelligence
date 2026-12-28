@@ -20,6 +20,8 @@ public sealed class SyncProgress
 public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitHub, TimeProvider clock, ILogger<Discovery> logger)
 {
     private const int ParallelListings = 8;
+    /// <summary>The reporting time zone, which decides when the first day of a sprint ends.</summary>
+    private TimeZoneInfo zone = TimeZoneInfo.Utc;
 
     /// <returns>True when everything could be read.</returns>
     public async Task<bool> RunAsync(long runId, SyncProgress progress, CancellationToken ct)
@@ -28,6 +30,8 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
         Run run;
         await using (var db = databases.Create())
         {
+            var settings = await db.Settings.AsNoTracking().Where(s => s.OrganisationId == null).ToListAsync(ct);
+            zone = TimeZoneInfo.TryFindSystemTimeZoneById(SettingCatalogue.Resolve(SettingCatalogue.Find(SettingCatalogue.TimeZone)!, settings, null), out var found) ? found : TimeZoneInfo.Utc;
             organisations = await db.Organisations.AsNoTracking().Where(o => o.IsConnected).OrderBy(o => o.Login).ToListAsync(ct);
             run = new Run(runId, progress, clock.GetUtcNow(), await db.SyncRuns.Where(r => r.Id == runId).Select(r => r.IsFull).SingleAsync(ct));
         }
@@ -237,17 +241,22 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
                     if (!known.Remove(d.GitHubId, out var i)) db.ProjectItems.Add(i = new ProjectItem { GitHubId = d.GitHubId, ProjectId = projectId });
                     (i.WorkItemId, i.CurrentStatus, i.IsArchived, i.AddedAt, i.UpdatedAt, i.MissingSince) = (d.Content is null ? null : workItems[d.Content.GitHubId].Id, d.Status, d.IsArchived, d.AddedAt, d.UpdatedAt, null);
                 }
-                if (listing.IsComplete)
-                {
-                    foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
-                    (await db.Projects.SingleAsync(p => p.Id == projectId, ct)).ItemsReadFor = data.UpdatedAt;
-                }
+                if (listing.IsComplete) foreach (var gone in known.Values) gone.MissingSince ??= run.StartedAt;
                 await db.SaveChangesAsync(ct);
                 await StorePlanningAsync(run, db, projectId, listing, ct);
+                // Saved together with the planning: a run that stops before that must read the board again.
+                if (listing.IsComplete) (await db.Projects.SingleAsync(p => p.Id == projectId, ct)).ItemsReadFor = data.UpdatedAt;
                 Interlocked.Add(ref run.Progress.ProjectItems, listing.Items.Count);
                 if (listing.Items.Count(i => i.Content is null) is > 0 and var hidden)
                     await ReportAsync(run, organisation.Id, data.IsPrivate, subject, $"{hidden} board items have content this token may not read.", ct, troubles: false);
             }
+            if (unchanged || listing is { IsComplete: true })
+                foreach (var i in await db.ProjectIterations.Where(i => i.ProjectId == projectId && i.MissingSince == null).ToListAsync(ct))
+                {
+                    var firstDayEnds = FlowMetrics.StartOf(i.StartDate.AddDays(1), zone);
+                    // Also decided again when the dates of the sprint were moved.
+                    if (!(i.ScopeFixedAt >= firstDayEnds)) i.ScopeFixedAt = run.StartedAt >= firstDayEnds ? run.StartedAt : null;
+                }
             await db.SaveChangesAsync(ct);
             Interlocked.Increment(ref run.Progress.Projects);
         };
@@ -259,20 +268,19 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
         if (iterations.Count == 0) return;
         var cards = await db.ProjectItems.Where(i => i.ProjectId == projectId).ToDictionaryAsync(i => i.GitHubId, i => i.Id, ct);
         var ids = iterations.Values.ToArray();
-        var known = await db.PlannedItems.Where(p => ids.Contains(p.IterationId)).ToDictionaryAsync(p => (p.ProjectItemId, p.IterationId), ct);
+        var known = await db.PlannedItems.Where(p => ids.Contains(p.IterationId) && p.RemovedAt == null).ToDictionaryAsync(p => (p.ProjectItemId, p.IterationId), ct);
         var read = new HashSet<long>();
         foreach (var d in listing.Items)
         {
             var card = cards[d.GitHubId];
             read.Add(card);
             var iteration = d.IterationId is { } id && iterations.TryGetValue(id, out var found) ? found : 0;
-            foreach (var other in known.Values.Where(p => p.ProjectItemId == card && p.IterationId != iteration)) other.RemovedAt ??= run.StartedAt;
-            if (iteration == 0) continue;
-            if (known.TryGetValue((card, iteration), out var row)) row.RemovedAt = null;
-            else db.PlannedItems.Add(new PlannedItem { IterationId = iteration, ProjectItemId = card, FirstSeen = run.StartedAt });
+            foreach (var other in known.Values.Where(p => p.ProjectItemId == card && p.IterationId != iteration)) other.RemovedAt = run.StartedAt;
+            if (iteration != 0 && !known.ContainsKey((card, iteration)))
+                db.PlannedItems.Add(new PlannedItem { IterationId = iteration, ProjectItemId = card, FirstSeen = run.StartedAt });
         }
         // A card that left the board is no longer planned either.
-        if (listing.IsComplete) foreach (var gone in known.Values.Where(p => !read.Contains(p.ProjectItemId))) gone.RemovedAt ??= run.StartedAt;
+        if (listing.IsComplete) foreach (var gone in known.Values.Where(p => !read.Contains(p.ProjectItemId))) gone.RemovedAt = run.StartedAt;
     }
 
     private async Task StoreLinksAsync(Run run, IPortfolioDb db, Organisation organisation, string subject, long projectId, ProjectData data, CancellationToken ct)

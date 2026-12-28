@@ -207,4 +207,41 @@ public class SprintMetricsTests
         Assert.Null(items[5].DaysIn("in review", Now));
         Assert.Null(items[7].DaysIn("in progress", Now));
     }
+
+    [Fact]
+    public void Scope_compares_the_first_synchronisation_after_day_one_with_the_end()
+    {
+        // Sprint 1 is day 0 to 14. The start is fixed on day 1 at 09:00.
+        static PlannedStay Stay(long item, double from, double? until = null) => new(item, T0.AddDays(from), until is { } u ? T0.AddDays(u) : null);
+        SprintScope Of(DateTimeOffset now, params PlannedStay[] stays) => SprintMetrics.Scope(One, stays, T0.AddDays(1), now, Amsterdam);
+        var scope = Of(Now,
+            Stay(1, -3),                    // There all along.
+            Stay(2, 1),                     // Seen at the moment the start is fixed: planning on day one is no change.
+            Stay(3, -3, 1),                 // Taken out on day one.
+            Stay(4, -3, 5),                 // Removed.
+            Stay(5, 6),                     // Added.
+            Stay(6, 6, 8),                  // Added and removed.
+            Stay(7, -3, 5), Stay(7, 7),     // Out and back in.
+            Stay(8, -3, 15),                // Moved on after the end.
+            Stay(9, 15));                   // Put in after the end.
+        Assert.Equal(ScopeState.Recorded, scope.State);
+        Assert.Equal([1, 2, 4, 7, 8], scope.AtStart.Order());
+        Assert.Equal([5, 6], scope.Added.Order());
+        Assert.Equal([4, 6], scope.Removed.Order());
+        // While the sprint runs, the present is the end.
+        Assert.Empty(Of(T0.AddDays(4), Stay(4, -3)).Removed);
+    }
+
+    [Fact]
+    public void Scope_is_not_recorded_when_the_start_was_seen_too_late()
+    {
+        ScopeState At(double? fixedDay, double nowDay) => SprintMetrics.Scope(One, [], fixedDay is { } d ? T0.AddDays(d) : null, T0.AddDays(nowDay), Amsterdam).State;
+        Assert.Equal(ScopeState.Pending, At(null, 0.2));
+        Assert.Equal(ScopeState.Pending, At(null, 2));
+        Assert.Equal(ScopeState.NotRecorded, At(null, 3));
+        Assert.Equal(ScopeState.Recorded, At(2, 3));
+        Assert.Equal(ScopeState.NotRecorded, At(3, 4));
+        // The sprint was moved to a later date after its start was fixed.
+        Assert.Equal(ScopeState.Pending, At(-1, 1));
+    }
 }

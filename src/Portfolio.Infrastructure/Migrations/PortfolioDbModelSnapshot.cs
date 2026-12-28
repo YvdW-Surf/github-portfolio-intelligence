@@ -378,6 +378,17 @@ namespace Portfolio.Infrastructure.Migrations
 
             modelBuilder.Entity("Portfolio.Domain.PlannedItem", b =>
                 {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("FirstSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen");
+
                     b.Property<long>("IterationId")
                         .HasColumnType("bigint")
                         .HasColumnName("iteration_id");
@@ -386,19 +397,20 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("project_item_id");
 
-                    b.Property<DateTimeOffset>("FirstSeen")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("first_seen");
-
                     b.Property<DateTimeOffset?>("RemovedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("removed_at");
 
-                    b.HasKey("IterationId", "ProjectItemId")
+                    b.HasKey("Id")
                         .HasName("pk_planned_item");
 
                     b.HasIndex("ProjectItemId")
                         .HasDatabaseName("ix_planned_item_project_item_id");
+
+                    b.HasIndex("IterationId", "ProjectItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_planned_item_iteration_id_project_item_id")
+                        .HasFilter("removed_at IS NULL");
 
                     b.ToTable("planned_item", (string)null);
                 });
@@ -563,6 +575,10 @@ namespace Portfolio.Infrastructure.Migrations
                     b.Property<long>("ProjectId")
                         .HasColumnType("bigint")
                         .HasColumnName("project_id");
+
+                    b.Property<DateTimeOffset?>("ScopeFixedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scope_fixed_at");
 
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date")
