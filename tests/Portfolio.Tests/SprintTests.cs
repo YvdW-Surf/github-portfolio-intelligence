@@ -19,6 +19,8 @@ public sealed class SprintTests(PostgresServer postgres) : DiscoveryTest(postgre
         board.Statuses = ["To do", "In progress", "Delivered", "Done"];
         board.Iterations = [("it2", "Sprint 2", new(2026, 11, 30), 14), ("it1", "Sprint 1", new(2026, 11, 16), 14)];
         board.Cards[0] = board.Cards[0] with { Status = "Delivered", Iteration = "it1" };
+        // The other board has the iterations GitHub makes by itself, without any card in them.
+        GitHub.Boards[1].Iterations = [("t2", "Iteration 2", new(2024, 9, 4), 14), ("t1", "Iteration 1", new(2024, 8, 21), 14)];
         GitHub.History["I_1"] = [new("E1", board.Id, null, "To do", Day.AddDays(-20)), new("E2", board.Id, "To do", "In progress", Day.AddDays(-10)), new("E3", board.Id, "In progress", "Delivered", Day.AddDays(-4))];
         await SyncAsync();
         (await Put(admin, "/api/statuses", new SaveStatuses(null, null, Usual))).EnsureSuccessStatusCode();
@@ -35,7 +37,7 @@ public sealed class SprintTests(PostgresServer postgres) : DiscoveryTest(postgre
         Assert.Equal((6.0, SprintStage.Delivered), (item.DevelopmentDays!.Value, item.Stage));
         Assert.Equal((new[] { item.WorkItemId }, 1, 1), (first.Delivered.ToArray(), first.Started.Count, first.PlannedDelivered.Count), EqualityComparer<(long[], int, int)>.Create((a, b) => a.Item1.SequenceEqual(b.Item1) && a.Item2 == b.Item2 && a.Item3 == b.Item3));
 
-        // A board without iterations gets fixed periods, and a board a user may not see gets nothing.
+        // A board without used iterations gets fixed periods, and a board a user may not see gets nothing.
         var fixedPeriods = await Get<SprintReportView>(admin, $"/api/sprints?project={hidden.Id}");
         Assert.False(fixedPeriods.HasIterations);
         Assert.Equal(26, fixedPeriods.Report.Sprints.Count);

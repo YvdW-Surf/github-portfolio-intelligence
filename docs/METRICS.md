@@ -164,7 +164,7 @@ Each case gets a fixed example with a known answer:
 
 ## 8. Sprint report
 
-**Decided on 2026-12-28.** One board at a time, issues only, numbers of items without estimates, and calendar days. An iteration gives only the dates of a sprint and what was planned. Everything else comes from the status moves within those dates, for every issue on the board, because iterations are not always kept up to date. A board without iterations gets fixed periods of two weeks from a Monday.
+**Decided on 2026-12-28.** One board at a time, issues only, numbers of items without estimates, and calendar days. An iteration gives only the dates of a sprint and what was planned. Everything else comes from the status moves within those dates, for every issue on the board, because iterations are not always kept up to date. A board without iterations gets fixed periods of two weeks from a Monday. So does a board where no card was ever put in an iteration, because GitHub fills a new iteration field with three of them. Moves between two iterations, or after the last one, are in no sprint; the page says so when no sprint is running.
 
 ### Stages
 

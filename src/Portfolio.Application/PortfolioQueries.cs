@@ -79,7 +79,7 @@ public class PortfolioQueries(IPortfolioDb db)
         var counts = (await BoardItems(scope).GroupBy(i => new { i.ProjectId, i.CurrentStatus })
             .Select(g => new { g.Key.ProjectId, g.Key.CurrentStatus, Items = g.Count(), Archived = g.Count(i => i.IsArchived), Unreadable = g.Count(i => i.WorkItemId == null) }).ToListAsync(ct)).ToLookup(x => x.ProjectId);
         var repositories = (await ConfirmedAsync(scope, ct)).CountBy(x => x.ProjectId).ToDictionary();
-        var withIterations = (await db.ProjectIterations.Where(i => i.MissingSince == null).Select(i => i.ProjectId).Distinct().ToListAsync(ct)).ToHashSet();
+        var withIterations = (await db.ProjectIterations.Where(i => i.MissingSince == null && db.PlannedItems.Any(p => p.IterationId == i.Id)).Select(i => i.ProjectId).Distinct().ToListAsync(ct)).ToHashSet();
         return [.. projects.Select(p =>
         {
             var rows = counts[p.Id].ToList();

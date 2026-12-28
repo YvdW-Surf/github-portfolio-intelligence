@@ -88,6 +88,7 @@ function Report({ view, state }: { view: SprintReport; state: State }) {
         {view.leftOut > 0 && ` ${plural(view.leftOut, 'issue')} left out: excluded, or with a status without a meaning.`}
       </Text>
       {statuses('Delivered').length === 0 && <Alert color="yellow">No column on this board counts as delivered, so delivery and both lead times stay empty. <Anchor component={Link} to={`/configuration?level=project:${view.projectId}`}>Set the statuses</Anchor></Alert>}
+      {!sprints.at(-1)!.isRunning && <Alert color="yellow" title="No sprint is running">The latest iteration ended on {formatDate(sprints.at(-1)!.period.lastDay)}. Moves after that day are in no sprint, until the board gets a new iteration on GitHub. The charts of open work, the SLE and the forecast are up to date.</Alert>}
       <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
         {count('started')}
         {count('inProgress', <>{plural(s.inProgress.length - s.carriedOver.length, 'item')} started this sprint, {number(s.carriedOver.length)} carried over</>)}

@@ -37,7 +37,10 @@ public class SprintService(IPortfolioDb db, FlowService flow)
         var bulk = FlowMetrics.BulkChanges(data.Issues, data.Options.BulkSize);
         var items = data.Issues.Select(i => SprintMetrics.Evaluate(i, Resolve, delivered, data.Rules, data.Options.ExcludeClosedAsNotPlanned, bulk)).OfType<SprintItem>().ToList();
 
+        // GitHub fills a new iteration field with three iterations. A board where no card was ever put in one does not work with them.
         var iterations = await db.ProjectIterations.AsNoTracking().Where(i => i.ProjectId == projectId && i.MissingSince == null && i.Days > 0).OrderBy(i => i.StartDate).ToListAsync(ct);
+        var all = iterations.Select(i => i.Id).ToArray();
+        if (!await db.PlannedItems.AnyAsync(p => all.Contains(p.IterationId), ct)) iterations.Clear();
         var periods = iterations.Count == 0 ? SprintMetrics.FixedPeriods(now, zone, MaxSprints)
             : [.. iterations.Select(i => SprintMetrics.Period(i.Id, i.Title, i.StartDate, i.Days, zone)).Where(p => p.From <= now).TakeLast(MaxSprints)];
         var starts = periods.Where(p => p.IterationId is not null).ToDictionary(p => p.IterationId!.Value, p => p.From);
