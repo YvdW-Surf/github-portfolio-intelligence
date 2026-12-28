@@ -190,6 +190,9 @@ A status mapping can say otherwise, on any level: "After development" or "Still 
 | Release lead time | Delivered until done. Left out in the same cases |
 | Planned | In this iteration at some moment after the sprint began |
 | Unplanned | Delivered in the sprint without being planned in it |
+| Scope at the start | In the iteration at the first synchronisation after the first day of the sprint. Planning on that day is no change |
+| Added later | Came in after that, also when it left again |
+| Removed | Was in the sprint at some moment and not at its end, or now. Work that moves on after the end does not count |
 
 - **Suggested SLE:** the 85th percentile of the development lead time over the last six months, in whole days. With fewer than 20 items it uses twelve months; with fewer than 20 there too, there is none. Release has its own figure.
 - **Work item age:** days since the start for items in development, and since the delivery for items waiting for release. Archived cards no longer wait. Closed issues do, because delivered work is often closed on GitHub before its release.
@@ -198,4 +201,6 @@ A status mapping can say otherwise, on any level: "After development" or "Still 
 - **Needs attention today:** open items that are blocked, in development for longer than the suggested SLE, or in development without a status move for 7 days (a setting). It shows today, whichever sprint is chosen. Delivered items are listed only when they are blocked. Blocked follows the same statuses and labels as flow analytics.
 - **Time per column:** days in a column, all visits added up. An item counts on the day it leaves the column for the last time. Left out: items that are still there, and items with a visit whose start is not known. DONE columns and columns that are no longer on the board are not shown.
 - **Slowest deliveries:** the five longest development lead times of a sprint, split over the development columns. "Other columns" is the rest: back in the backlog, delivered and returned, or in a column that is no longer on the board.
+- **Of which delivered**, in the scope table, counts items delivered before the end of the sprint, also those delivered before it began.
+- **Scope is not recorded** when the synchronisation that fixes the start came more than two days after the first day, or when the sprint began before the application recorded it. The page then says so instead of showing zero. Changes are seen at a synchronisation: a change that is undone before the next one is missed.
 - **What GitHub does not tell:** it keeps no history of the iteration of a card. The synchronisation records changes from the first run with this report. For sprints before that, a card that moved on to a later sprint is missing from Planned.

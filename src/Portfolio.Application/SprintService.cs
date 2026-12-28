@@ -53,17 +53,20 @@ public class SprintService(IPortfolioDb db, FlowService flow)
         var ids = starts.Keys.ToArray();
         var cards = data.Issues.SelectMany(i => i.Cards.Select(c => (c.CardId, i.WorkItemId))).ToDictionary(x => x.CardId, x => x.WorkItemId);
         // Taken out before the sprint began: not planned in it after all.
-        var planned = (await db.PlannedItems.AsNoTracking().Where(p => ids.Contains(p.IterationId)).ToListAsync(ct))
-            .Where(p => cards.ContainsKey(p.ProjectItemId) && (p.RemovedAt is null || p.RemovedAt > starts[p.IterationId])).ToLookup(p => p.IterationId, p => cards[p.ProjectItemId]);
+        var stays = (await db.PlannedItems.AsNoTracking().Where(p => ids.Contains(p.IterationId)).ToListAsync(ct)).Where(p => cards.ContainsKey(p.ProjectItemId)).ToList();
+        var planned = stays.Where(p => p.RemovedAt is null || p.RemovedAt > starts[p.IterationId]).ToLookup(p => p.IterationId, p => cards[p.ProjectItemId]);
 
+        var fixedAt = iterations.ToDictionary(i => i.Id, i => i.ScopeFixedAt);
+        var scopes = periods.Where(p => p.IterationId is not null).ToDictionary(p => p.IterationId!.Value, p => SprintMetrics.Scope(p,
+            stays.Where(s => s.IterationId == p.IterationId).Select(s => new PlannedStay(cards[s.ProjectItemId], s.FirstSeen, s.RemovedAt)), fixedAt[p.IterationId!.Value], now, zone));
         IReadOnlyList<BoardStatus> statuses = [.. columns.Select(s => (s.Name, Mapping: Resolve(s.Name))).Where(x => x.Mapping is { Category: not StatusCategory.Excluded }).Select(x => new BoardStatus(x.Name, x.Mapping!.Category switch
         {
             StatusCategory.Done => SprintStage.Done, StatusCategory.ToDo => SprintStage.Backlog, _ => delivered.Contains(StatusKeys.Of(x.Name), x.Mapping) ? SprintStage.Delivered : SprintStage.Development,
         }))];
         var keys = statuses.Select(s => StatusKeys.Of(s.Name)).ToArray();
 
-        var report = SprintMetrics.Report(items, periods, planned, now, zone);
-        var used = report.Sprints.SelectMany(s => new[] { s.Started, s.InProgress, s.Delivered, s.Done, s.Returned, s.Planned }.SelectMany(x => x)).ToHashSet();
+        var report = SprintMetrics.Report(items, periods, planned, now, zone, scopes);
+        var used = report.Sprints.SelectMany(s => new[] { s.Started, s.InProgress, s.Delivered, s.Done, s.Returned, s.Planned, s.ScopeAtStart, s.ScopeAdded, s.ScopeRemoved }.SelectMany(x => x)).ToHashSet();
         var since = now.AddMonths(-12);
         var views = items.Where(i => used.Contains(i.Issue.WorkItemId) || i.InProgressAt(now) || i.Stage == SprintStage.Delivered || i.DeliveredAt >= since || i.DoneAt >= since).Select(i =>
         {

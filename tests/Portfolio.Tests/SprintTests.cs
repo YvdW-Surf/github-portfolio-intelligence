@@ -93,4 +93,40 @@ public sealed class SprintTests(PostgresServer postgres) : DiscoveryTest(postgre
         await SyncAsync();
         Assert.Empty((await Get<SprintReportView>(admin, $"/api/sprints?project={id}")).Report.Sprints);
     }
+
+    [Fact]
+    public async Task Cards_that_enter_leave_and_come_back_change_the_scope_of_a_running_sprint()
+    {
+        var (_, board) = await ConnectAsync();
+        // The first day was yesterday, so the first synchronisation fixes the start.
+        var start = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
+        board.Iterations = [("it2", "Next", start.AddDays(14), 14), ("it1", "Now", start, 14)];
+        async Task<SprintFigures> NextAsync(string? first, string? second)
+        {
+            (board.Cards[0], board.Cards[1]) = (board.Cards[0] with { Iteration = first }, board.Cards[1] with { Iteration = second });
+            board.Updated = board.Updated.AddHours(1);
+            await SyncAsync();
+            var id = (await Get<List<ProjectView>>(admin, "/api/projects")).Single(p => p.Title == "Roadmap").Id;
+            return (await Get<SprintReportView>(admin, $"/api/sprints?project={id}")).Report.Sprints.Single();
+        }
+        await SyncAsync();
+        (await Put(admin, "/api/statuses", new SaveStatuses(null, null, Usual))).EnsureSuccessStatusCode();
+        await Db(d => d.ProjectIterations.ExecuteUpdateAsync(x => x.SetProperty(i => i.ScopeFixedAt, (DateTimeOffset?)null), Ct));
+
+        var sprint = await NextAsync("it1", null);
+        Assert.Equal((ScopeState.Recorded, 1, 0, 0), (sprint.Scope, sprint.ScopeAtStart.Count, sprint.ScopeAdded.Count, sprint.ScopeRemoved.Count));
+        sprint = await NextAsync("it2", "it1");
+        Assert.Equal((1, 1, 1), (sprint.ScopeAtStart.Count, sprint.ScopeAdded.Count, sprint.ScopeRemoved.Count));
+        Assert.Equal(sprint.ScopeAtStart, sprint.ScopeRemoved);
+        sprint = await NextAsync("it1", "it1");
+        Assert.Equal((1, 1, 0), (sprint.ScopeAtStart.Count, sprint.ScopeAdded.Count, sprint.ScopeRemoved.Count));
+        Assert.Equal(2, sprint.Planned.Count);
+        // Three stays in this sprint, of which one ended; the next sprint had one.
+        Assert.Equal((4, 2), (await Db(d => d.PlannedItems.CountAsync(Ct)), await Db(d => d.PlannedItems.CountAsync(p => p.RemovedAt != null, Ct))));
+
+        // An unchanged board is not read again, but it does fix the start: nothing changed. The next sprint has not begun.
+        await Db(d => d.ProjectIterations.ExecuteUpdateAsync(x => x.SetProperty(i => i.ScopeFixedAt, (DateTimeOffset?)null), Ct));
+        await SyncAsync();
+        Assert.Equal([("Next", false), ("Now", true)], (await Db(d => d.ProjectIterations.OrderBy(i => i.Title).ToListAsync(Ct))).Select(i => (i.Title, i.ScopeFixedAt != null)));
+    }
 }

@@ -17,7 +17,7 @@ const stageLabels = { Backlog: 'Not started', Development: 'In development', Del
 /** The figures of a sprint that open a list of items. The key is in the address. */
 const lists = {
   started: 'Started', inProgress: 'Still in progress', carriedOver: 'Carried over', delivered: 'Delivered', done: 'Done', returned: 'Returned after delivery',
-  planned: 'Planned', plannedDelivered: 'Planned and delivered', unplanned: 'Delivered without being planned', skippedDevelopment: 'Delivered without In progress', skippedDelivery: 'Done without Delivered',
+  planned: 'Planned', plannedDelivered: 'Planned and delivered', unplanned: 'Delivered without being planned', scopeAtStart: 'In the sprint at the start', scopeAdded: 'Added during the sprint', scopeRemoved: 'Removed during the sprint', skippedDevelopment: 'Delivered without In progress', skippedDelivery: 'Done without Delivered',
 } as const;
 type ListKey = keyof typeof lists;
 
@@ -72,7 +72,9 @@ function Report({ view, state }: { view: SprintReport; state: State }) {
   const index = selected(view, state);
   const s = sprints[index]!, before = sprints[index - 1];
   const items = new Map(view.items.map((i) => [i.workItemId, i]));
-  const show = (state.params.get('show') ?? '') in lists ? (state.params.get('show') as ListKey) : 'inProgress';
+  // Without a record of the scope, an empty list would look like a sprint without changes.
+  const available = (Object.keys(lists) as ListKey[]).filter((key) => s.scope === 'Recorded' || !key.startsWith('scope'));
+  const show = available.find((key) => key === state.params.get('show')) ?? 'inProgress';
   const link = (key: ListKey) => { const p = new URLSearchParams(state.params); p.set('project', String(view.projectId)); p.set('show', key); return `?${p}`; };
   const count = (key: ListKey, detail?: ReactNode) => <Figure label={lists[key]} value={number(s[key].length)} to={link(key)} detail={detail ?? change(s[key].length, before?.[key].length)} />;
   const time = (label: string, key: ListKey, stats: SprintFigures['development'], total: number) => (
@@ -114,10 +116,12 @@ function Report({ view, state }: { view: SprintReport; state: State }) {
         </Card>
       </SimpleGrid>
 
+      {s.scope && <Scope sprint={s} items={items} link={link} />}
+
       <Card withBorder component="section" aria-labelledby="items-title">
         <Group justify="space-between" mb="xs">
           <Title order={2} size="h4" id="items-title">{lists[show]}: {title(s)}</Title>
-          <NativeSelect aria-label="Items to list" size="xs" value={show} onChange={(e) => { const { value } = e.currentTarget; state.change((p) => p.set('show', value)); }} data={Object.entries(lists).map(([value, label]) => ({ value, label: `${label} (${s[value as ListKey].length})` }))} />
+          <NativeSelect aria-label="Items to list" size="xs" value={show} onChange={(e) => { const { value } = e.currentTarget; state.change((p) => p.set('show', value)); }} data={available.map((value) => ({ value, label: `${lists[value]} (${s[value].length})` }))} />
         </Group>
         <ItemTable key={`${show}-${index}`} rows={s[show].map((i) => items.get(i)).filter((i) => i !== undefined)} state={state} name={`sprint-${show.toLowerCase()}`} />
       </Card>
@@ -137,6 +141,32 @@ function Report({ view, state }: { view: SprintReport; state: State }) {
       </SimpleGrid>
       <Compared view={view} />
     </>
+  );
+}
+
+/** What came in and went out after the sprint began, and how much of each was delivered. */
+function Scope({ sprint: s, items, link }: { sprint: SprintFigures; items: Map<number, SprintItem>; link: (key: ListKey) => string }) {
+  const removed = new Set(s.scopeRemoved);
+  const rows: [label: string, ids: number[], key?: ListKey][] = [
+    ['At the start', s.scopeAtStart, 'scopeAtStart'], ['Added later', s.scopeAdded, 'scopeAdded'], ['Removed', s.scopeRemoved, 'scopeRemoved'],
+    [s.isRunning ? 'In the sprint now' : 'In the sprint at the end', [...s.scopeAtStart, ...s.scopeAdded].filter((i) => !removed.has(i))],
+  ];
+  const isDelivered = (id: number) => { const at = moment(items.get(id)?.deliveredAt); return at !== null && at < moment(s.period.to)!; };
+  return (
+    <Card withBorder component="section" aria-labelledby="scope-title">
+      <Title order={2} size="h4" id="scope-title">Scope change: {title(s)}</Title>
+      {s.scope === 'Pending' ? <Text size="sm">Known after the first synchronisation that follows the first day of the sprint. Planning on that day does not count as change.</Text>
+        : s.scope === 'NotRecorded' ? <Text size="sm">Not recorded. The application did not read this board in the two days after the first day of the sprint, or did not record iterations yet, and GitHub keeps no history of them.</Text>
+        : <>
+          <Text size="sm" c="dimmed" mb="xs">The start is the first synchronisation after the first day. Changes are seen at a synchronisation, so one that was undone in between is missed.</Text>
+          <Table.ScrollContainer minWidth={320}><Table verticalSpacing={6}>
+            <Table.Thead><Table.Tr><Table.Th /><Table.Th ta="right">Items</Table.Th><Table.Th ta="right">Of which delivered</Table.Th></Table.Tr></Table.Thead>
+            <Table.Tbody>{rows.map(([label, ids, key]) => { const part = ids.filter(isDelivered).length; return (
+              <Table.Tr key={label}><Table.Td fw={key ? undefined : 700}>{key ? <Anchor component={Link} to={link(key)}>{label}</Anchor> : label}</Table.Td><Table.Td ta="right">{number(ids.length)}</Table.Td><Table.Td ta="right">{number(part)} ({share(part, ids.length)})</Table.Td></Table.Tr>
+            ); })}</Table.Tbody>
+          </Table></Table.ScrollContainer>
+        </>}
+    </Card>
   );
 }
 
@@ -314,7 +344,8 @@ function Compared({ view }: { view: SprintReport }) {
   const size = (key: ListKey): Row => [lists[key], (s) => number(s[key].length), (s) => s[key].length];
   const main: Row[] = [size('started'), size('inProgress'), size('carriedOver'), size('delivered'), size('done'), size('returned'),
     ['Development, median', (s) => days(s.development.median), (s) => s.development.median], ['Release, median', (s) => days(s.release.median), (s) => s.release.median], ['Within the SLE', (s) => percent(s.withinTarget), (s) => s.withinTarget]];
-  const plans: Row[] = view.hasIterations ? [size('planned'), ['Planned and delivered', (s) => `${number(s.plannedDelivered.length)} (${share(s.plannedDelivered.length, s.planned.length)})`, (s) => s.plannedDelivered.length], size('unplanned')] : [];
+  const scope = (key: ListKey, label: string): Row => [label, (s) => (s.scope === 'Recorded' ? number(s[key].length) : '–'), (s) => (s.scope === 'Recorded' ? s[key].length : null)];
+  const plans: Row[] = view.hasIterations ? [scope('scopeAtStart', 'At the start'), scope('scopeAdded', 'Added later'), scope('scopeRemoved', 'Removed'), size('planned'), ['Planned and delivered', (s) => `${number(s.plannedDelivered.length)} (${share(s.plannedDelivered.length, s.planned.length)})`, (s) => s.plannedDelivered.length], size('unplanned')] : [];
   const quality: Row[] = [size('skippedDevelopment'), size('skippedDelivery'), ['Delivered in bulk', (s) => number(s.inBulk.length), (s) => s.inBulk.length],
     ['Development time known', (s) => share(s.development.count, s.delivered.length), (s) => s.development.count], ['Release time known', (s) => share(s.release.count, s.done.length), (s) => s.release.count]];
   const table = (columns: Row[], width: number) => (
@@ -330,7 +361,7 @@ function Compared({ view }: { view: SprintReport }) {
       <Card withBorder component="section" aria-labelledby="compare-title">
         <Group justify="space-between" mb="xs"><Title order={2} size="h4" id="compare-title">All sprints</Title>
           <ExportButton name="sprints" rows={rows} columns={[['Sprint', title], ['First day', (s) => s.period.firstDay], ['Last day', (s) => s.period.lastDay], ...[...main, ...plans, ...quality].map(([label, , value]): [string, (s: SprintFigures) => number | null] => [label, value!])]} /></Group>
-        {table([...main, ...plans], view.hasIterations ? 1250 : 960)}
+        {table([...main, ...plans], view.hasIterations ? 1500 : 960)}
         {view.hasIterations && <Text size="xs" c="dimmed">GitHub does not keep earlier iterations of a card. Planned is exact from the first synchronisation of this report onwards; for older sprints it misses cards that moved on to a later sprint.</Text>}
       </Card>
       <Card withBorder component="section" aria-labelledby="quality-title">

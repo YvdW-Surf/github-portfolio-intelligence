@@ -64,16 +64,35 @@ public sealed record SprintItem(FlowIssue Issue, string WorkType, string? Status
     public bool InProgressAt(DateTimeOffset moment) => StageAt(moment) == SprintStage.Development && !(Issue.ClosedAt is { } closed && closed <= moment);
 }
 
+public enum ScopeState
+{
+    /// <summary>The sprint began before the application recorded iterations, or no synchronisation ran in the two days after its first day.</summary>
+    NotRecorded,
+    /// <summary>The first day is not over, or no synchronisation has run since.</summary>
+    Pending,
+    Recorded,
+}
+
+/// <summary>One stay of an item in an iteration, as the synchronisations saw it.</summary>
+public sealed record PlannedStay(long WorkItemId, DateTimeOffset From, DateTimeOffset? Until);
+
+/// <summary>What was in a sprint. At the start plus added minus removed is what is in it at the end, or now.</summary>
+/// <param name="Added">Came in after the start, also when it left again.</param>
+/// <param name="Removed">Was in the sprint at some moment, and not at the end.</param>
+public sealed record SprintScope(ScopeState State, IReadOnlyList<long> AtStart, IReadOnlyList<long> Added, IReadOnlyList<long> Removed);
+
 /// <summary>Every figure is a list of items, so that a click on it can show them.</summary>
 /// <param name="InProgress">At the end of the sprint, or now while it runs.</param>
 /// <param name="CarriedOver">The part of InProgress that started before this sprint.</param>
 /// <param name="Planned">In this iteration on the board at some moment after it began. Empty for a fixed period.</param>
 /// <param name="Unplanned">Delivered in this sprint without being planned in it.</param>
+/// <param name="Scope">Empty for a fixed period.</param>
 /// <param name="WithinTarget">Share of the measured deliveries that took no longer than the suggested development SLE.</param>
 public sealed record SprintFigures(SprintPeriod Period, bool IsRunning, IReadOnlyList<long> Started, IReadOnlyList<long> InProgress, IReadOnlyList<long> CarriedOver,
     IReadOnlyList<long> Delivered, IReadOnlyList<long> Done, IReadOnlyList<long> Returned, IReadOnlyList<long> Planned, IReadOnlyList<long> PlannedDelivered, IReadOnlyList<long> Unplanned,
     Statistics Development, Statistics Release, double? WithinTarget,
-    IReadOnlyList<long> SkippedDevelopment, IReadOnlyList<long> SkippedDelivery, IReadOnlyList<long> InBulk);
+    IReadOnlyList<long> SkippedDevelopment, IReadOnlyList<long> SkippedDelivery, IReadOnlyList<long> InBulk,
+    ScopeState? Scope, IReadOnlyList<long> ScopeAtStart, IReadOnlyList<long> ScopeAdded, IReadOnlyList<long> ScopeRemoved);
 
 /// <summary>"85% of the items take at most this many days", from past items.</summary>
 /// <param name="Days">Whole days, rounded up. Empty with fewer than 20 items.</param>
@@ -155,10 +174,14 @@ public static class SprintMetrics
     }
 
     /// <param name="planned">Items per iteration.</param>
-    public static SprintReport Report(IReadOnlyList<SprintItem> items, IReadOnlyList<SprintPeriod> periods, ILookup<long, long> planned, DateTimeOffset now, TimeZoneInfo zone)
+    /// <param name="scopes">Per iteration, from <see cref="Scope"/>.</param>
+    public static SprintReport Report(IReadOnlyList<SprintItem> items, IReadOnlyList<SprintPeriod> periods, ILookup<long, long> planned, DateTimeOffset now, TimeZoneInfo zone, IReadOnlyDictionary<long, SprintScope>? scopes = null)
     {
         var development = Target(items, i => i.DevelopmentDays, i => i.DeliveredAt, now);
         var release = Target(items, i => i.ReleaseDays, i => i.DoneAt, now);
+        // Items that do not count, such as excluded ones, are left out here too.
+        var counted = items.Select(i => i.Issue.WorkItemId).ToHashSet();
+        IReadOnlyList<long> Known(IReadOnlyList<long>? ids) => [.. (ids ?? []).Where(counted.Contains)];
         var sprints = periods.Where(p => p.From <= now).Select(p =>
         {
             // A sprint that still runs is counted until now.
@@ -169,17 +192,38 @@ public static class SprintMetrics
             var delivered = items.Where(i => In(i.DeliveredAt)).ToList();
             var done = items.Where(i => In(i.DoneAt)).ToList();
             var inSprint = p.IterationId is { } id ? planned[id].ToHashSet() : [];
+            var scope = p.IterationId is { } iteration ? scopes?.GetValueOrDefault(iteration) : null;
             var days = delivered.Select(i => i.DevelopmentDays).OfType<double>().ToList();
             return new SprintFigures(p, p.To > now, Ids(started), Ids(progress), Ids(progress.Where(i => i.StartIsMinimum || i.StartedAt < p.From)), Ids(delivered), Ids(done),
                 Ids(items.Where(i => i.ReturnedAt.Any(r => In(r)))), Ids(items.Where(i => inSprint.Contains(i.Issue.WorkItemId))),
                 Ids(items.Where(i => inSprint.Contains(i.Issue.WorkItemId) && i.DeliveredAt < p.To)), p.IterationId is null ? [] : Ids(delivered.Where(i => !inSprint.Contains(i.Issue.WorkItemId))),
                 Statistics.Of(days), Statistics.Of(done.Select(i => i.ReleaseDays).OfType<double>()),
                 development.Days is { } target && days.Count > 0 ? (double)days.Count(d => d <= target) / days.Count : null,
-                Ids(delivered.Where(i => i.SkippedDevelopment)), Ids(delivered.Where(i => i.SkippedDelivery)), Ids(delivered.Where(i => i.DeliveredInBulk)));
+                Ids(delivered.Where(i => i.SkippedDevelopment)), Ids(delivered.Where(i => i.SkippedDelivery)), Ids(delivered.Where(i => i.DeliveredInBulk)),
+                scope?.State, Known(scope?.AtStart), Known(scope?.Added), Known(scope?.Removed));
         }).ToList();
 
         var length = periods.Count == 0 ? 14 : periods[^1].LastDay.DayNumber - periods[^1].FirstDay.DayNumber + 1;
         return new(sprints, development, release, Predict(items, length, now, zone), Flow(items, now, zone));
+    }
+
+    /// <summary>
+    /// How the content of a sprint changed. The start is the first synchronisation after the first day, so that planning on that day is no
+    /// change. A later one than two days says too little about the start.
+    /// </summary>
+    public static SprintScope Scope(SprintPeriod period, IEnumerable<PlannedStay> stays, DateTimeOffset? fixedAt, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var firstDayEnds = FlowMetrics.StartOf(period.FirstDay.AddDays(1), zone);
+        var latest = firstDayEnds.AddDays(2);
+        if (fixedAt is not { } start || start < firstDayEnds) return new(now < latest ? ScopeState.Pending : ScopeState.NotRecorded, [], [], []);
+        if (start >= latest) return new(ScopeState.NotRecorded, [], [], []);
+        var end = period.To < now ? period.To : now;
+        // Moves seen after the end, such as unfinished work that goes to the next sprint, are no change of this one.
+        var all = stays.Where(s => s.From < end && !(s.Until <= start)).ToList();
+        var atStart = all.Where(s => s.From <= start).Select(s => s.WorkItemId).ToHashSet();
+        var atEnd = all.Where(s => !(s.Until < end)).Select(s => s.WorkItemId).ToHashSet();
+        var ever = all.Select(s => s.WorkItemId).ToHashSet();
+        return new(ScopeState.Recorded, [.. atStart], [.. ever.Except(atStart)], [.. ever.Except(atEnd)]);
     }
 
     /// <summary>

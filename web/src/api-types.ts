@@ -1056,6 +1056,8 @@ export interface components {
             projectId: null | number;
             changes: components["schemas"]["StatusChange"][];
         };
+        /** @enum {unknown} */
+        ScopeState: "NotRecorded" | "Pending" | "Recorded" | null;
         ServiceLevel: {
             /** Format: int32 */
             days: null | number;
@@ -1122,6 +1124,10 @@ export interface components {
             skippedDevelopment: number[];
             skippedDelivery: number[];
             inBulk: number[];
+            scope: null | components["schemas"]["ScopeState"];
+            scopeAtStart: number[];
+            scopeAdded: number[];
+            scopeRemoved: number[];
         };
         SprintItemView: {
             /** Format: int64 */

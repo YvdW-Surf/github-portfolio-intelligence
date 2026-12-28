@@ -370,7 +370,7 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
   const none = { count: 0, median: null, average: null, p85: null, p95: null };
   const sprint = (id: number, firstDay: string, lastDay: string, isRunning: boolean, lists: object) => ({
     period: { iterationId: id, title: `Sprint ${id}`, firstDay, lastDay, from: `${firstDay}T00:00:00Z`, to: `${lastDay}T23:59:59Z` }, isRunning, started: [], inProgress: [], carriedOver: [], delivered: [], done: [], returned: [], planned: [], plannedDelivered: [], unplanned: [],
-    development: none, release: none, withinTarget: null, skippedDevelopment: [], skippedDelivery: [], inBulk: [], ...lists });
+    development: none, release: none, withinTarget: null, skippedDevelopment: [], skippedDelivery: [], inBulk: [], scope: 'NotRecorded', scopeAtStart: [], scopeAdded: [], scopeRemoved: [], ...lists });
   const item = (workItemId: number, title: string, stage: string, rest: object) => ({ workItemId, title, url: null, repository: 'acme/api', workType: 'Bug', status: stage === 'Delivered' ? 'Delivered' : 'In progress', stage, startedAt: '2026-12-02T09:00:00Z', deliveredAt: null, doneAt: null,
     developmentDays: null, releaseDays: null, ageDays: 12, ageIsMinimum: false, sprints: 2, skippedDevelopment: false, skippedDelivery: false, labels: [], movedDays: 4, movedIsMinimum: false, lastActivityAt: null, attention: [], columnDays: [null, null, null, null], ...rest });
   routes['GET /api/sprints'] = { body: { projectId: 2, title: 'Roadmap', hasIterations: true, leftOut: 3,
@@ -379,7 +379,7 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
     columns: [{ name: 'In progress', stage: 'Development', now: 1, recent: { ...none, count: 30, median: 2.5, p85: 8 }, sprints: [{ ...none, count: 6, median: 4.4 }, none] }, { name: 'Delivered', stage: 'Delivered', now: 1, recent: { ...none, count: 3 }, sprints: [none, none] }],
     items: [item(7, 'Slow work', 'Development', { attention: ['PastTarget', 'Stalled'], movedDays: 11, lastActivityAt: '2026-12-19T09:00:00Z' }), item(9, 'Waiting for an answer', 'Development', { attention: ['Blocked'], ageDays: 30 }),
       item(8, 'Shipped work', 'Delivered', { deliveredAt: '2026-12-05T09:00:00Z', developmentDays: 3, columnDays: [2, null, null, null] })],
-    report: { sprints: [sprint(1, '2026-11-30', '2026-12-13', false, { started: [7, 8], inProgress: [7], delivered: [8], planned: [7, 8], plannedDelivered: [8] }), sprint(2, '2026-12-14', '2026-12-27', true, { inProgress: [7], carriedOver: [7] })],
+    report: { sprints: [sprint(1, '2026-11-30', '2026-12-13', false, { started: [7, 8], inProgress: [7], delivered: [8], planned: [7, 8], plannedDelivered: [8], scope: 'Recorded', scopeAtStart: [7], scopeAdded: [8, 9], scopeRemoved: [9] }), sprint(2, '2026-12-14', '2026-12-27', true, { inProgress: [7], carriedOver: [7] })],
       developmentTarget: { days: 9, median: 3.2, items: 40, months: 6 }, releaseTarget: { days: null, median: null, items: 4, months: 12 }, forecast: { days: 14, atLeast85: 5, atLeast50: 8, basedOnDays: 183 },
       flow: [{ week: '2026-12-14', development: 1, delivered: 1, done: 0 }, { week: '2026-12-21', development: 1, delivered: 1, done: 0 }] } } };
   open('/sprints');
@@ -415,6 +415,17 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
   await userEvent.selectOptions(screen.getByLabelText('Sprint'), 'Sprint 1');
   expect(columns.getByRole('row', { name: /30 4[.,]4 days 6$/ })).toBeTruthy();
   expect(within(screen.getByRole('region', { name: 'Slowest deliveries: Sprint 1' })).getByRole('row', { name: /Shipped work.* 3 days 2 days 1 days?$/ })).toBeTruthy();
+  // Scope: what came in and went out, only for sprints where it was recorded.
+  const scope = within(screen.getByRole('region', { name: 'Scope change: Sprint 1' }));
+  expect(scope.getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual(['At the start10 (0%)', 'Added later21 (50%)', 'Removed10 (0%)', 'In the sprint at the end21 (50%)']);
+  await userEvent.click(scope.getByRole('link', { name: 'Added later' }));
+  expect(within(screen.getByRole('region', { name: 'Added during the sprint: Sprint 1' })).getAllByRole('link', { name: /work|answer/ }).map((l) => l.textContent).sort()).toEqual(['Shipped work', 'Waiting for an answer']);
+  await userEvent.selectOptions(screen.getByLabelText('Sprint'), 'Sprint 2 (running)');
+  expect(within(screen.getByRole('region', { name: 'Scope change: Sprint 2' })).getByText(/^Not recorded\./)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Still in progress: Sprint 2' })).toBeTruthy();
+  expect(within(screen.getByLabelText('Items to list')).queryByRole('option', { name: /Added during/ })).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText('Sprint'), 'Sprint 1');
+
   await userEvent.click(screen.getByRole('link', { name: /^Delivered 1/ }));
   expect(screen.getByRole('heading', { name: 'Delivered: Sprint 1' })).toBeTruthy();
   const list = within(screen.getByRole('region', { name: 'Delivered: Sprint 1' }));

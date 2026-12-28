@@ -74,12 +74,14 @@ erDiagram
     date start_date
     int days
     timestamptz missing_since
+    timestamptz scope_fixed_at "first synchronisation after day one"
   }
   planned_item {
-    bigint iteration_id PK
-    bigint project_item_id PK
+    bigint id PK
+    bigint iteration_id FK
+    bigint project_item_id FK
     timestamptz first_seen
-    timestamptz removed_at "kept, because GitHub has no history of it"
+    timestamptz removed_at "kept, because GitHub has no history of it; coming back adds a row"
   }
   project_repository {
     bigint id PK
