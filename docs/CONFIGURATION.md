@@ -31,6 +31,7 @@ Administrators change these under **Settings**. They apply at once and are recor
 | Daily synchronisation time | 06:00 | |
 | Leave out issues closed as not planned | true | Closed as "not planned" or "duplicate" counts as excluded in flow figures |
 | Bulk change size | 10 | Cards moved to one status on a project within ten minutes that are marked as a bulk change |
+| Stalled after | 7 days | Without a status move for this long, an item in development is listed in the sprint report |
 
 An organisation uses its own value, then the global value, then the default. **Restore** removes a value, so the inherited one applies again.
 

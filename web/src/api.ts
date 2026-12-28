@@ -14,6 +14,7 @@ export type FlowItem = Schemas['FlowItemView'];
 export type SprintReport = Schemas['SprintReportView'];
 export type SprintFigures = Schemas['SprintFigures'];
 export type SprintItem = Schemas['SprintItemView'];
+export type AttentionReason = Schemas['AttentionReason'];
 export type StatusRow = Schemas['StatusRow'];
 export type Relationship = Schemas['RelationshipView'];
 export type CiState = Schemas['CiState'];

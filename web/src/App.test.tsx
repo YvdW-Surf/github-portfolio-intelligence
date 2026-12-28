@@ -372,10 +372,13 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
     period: { iterationId: id, title: `Sprint ${id}`, firstDay, lastDay, from: `${firstDay}T00:00:00Z`, to: `${lastDay}T23:59:59Z` }, isRunning, started: [], inProgress: [], carriedOver: [], delivered: [], done: [], returned: [], planned: [], plannedDelivered: [], unplanned: [],
     development: none, release: none, withinTarget: null, skippedDevelopment: [], skippedDelivery: [], inBulk: [], ...lists });
   const item = (workItemId: number, title: string, stage: string, rest: object) => ({ workItemId, title, url: null, repository: 'acme/api', workType: 'Bug', status: stage === 'Delivered' ? 'Delivered' : 'In progress', stage, startedAt: '2026-12-02T09:00:00Z', deliveredAt: null, doneAt: null,
-    developmentDays: null, releaseDays: null, ageDays: 12, ageIsMinimum: false, sprints: 2, skippedDevelopment: false, skippedDelivery: false, labels: [], ...rest });
+    developmentDays: null, releaseDays: null, ageDays: 12, ageIsMinimum: false, sprints: 2, skippedDevelopment: false, skippedDelivery: false, labels: [], movedDays: 4, movedIsMinimum: false, lastActivityAt: null, attention: [], columnDays: [null, null, null, null], ...rest });
   routes['GET /api/sprints'] = { body: { projectId: 2, title: 'Roadmap', hasIterations: true, leftOut: 3,
     statuses: [{ name: 'In progress', stage: 'Development' }, { name: 'Delivered', stage: 'Delivered' }, { name: 'In review', stage: 'Delivered' }, { name: 'Done', stage: 'Done' }],
-    items: [item(7, 'Slow work', 'Development', {}), item(8, 'Shipped work', 'Delivered', { deliveredAt: '2026-12-05T09:00:00Z', developmentDays: 3 })],
+    stalledDays: 7,
+    columns: [{ name: 'In progress', stage: 'Development', now: 1, recent: { ...none, count: 30, median: 2.5, p85: 8 }, sprints: [{ ...none, count: 6, median: 4.4 }, none] }, { name: 'Delivered', stage: 'Delivered', now: 1, recent: { ...none, count: 3 }, sprints: [none, none] }],
+    items: [item(7, 'Slow work', 'Development', { attention: ['PastTarget', 'Stalled'], movedDays: 11, lastActivityAt: '2026-12-19T09:00:00Z' }), item(9, 'Waiting for an answer', 'Development', { attention: ['Blocked'], ageDays: 30 }),
+      item(8, 'Shipped work', 'Delivered', { deliveredAt: '2026-12-05T09:00:00Z', developmentDays: 3, columnDays: [2, null, null, null] })],
     report: { sprints: [sprint(1, '2026-11-30', '2026-12-13', false, { started: [7, 8], inProgress: [7], delivered: [8], planned: [7, 8], plannedDelivered: [8] }), sprint(2, '2026-12-14', '2026-12-27', true, { inProgress: [7], carriedOver: [7] })],
       developmentTarget: { days: 9, median: 3.2, items: 40, months: 6 }, releaseTarget: { days: null, median: null, items: 4, months: 12 }, forecast: { days: 14, atLeast85: 5, atLeast50: 8, basedOnDays: 183 },
       flow: [{ week: '2026-12-14', development: 1, delivered: 1, done: 0 }, { week: '2026-12-21', development: 1, delivered: 1, done: 0 }] } } };
@@ -392,7 +395,26 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
   expect(screen.getByText('Needs 20 items with both moments known.')).toBeTruthy();
   expect(screen.getByRole('img', { name: /^Work item age: 1 item\. 85% within 9 days/ })).toBeTruthy();
 
+
+  // The list for today: most reasons first. Its filters stay apart from those of the other table.
+  const today = within(screen.getByRole('region', { name: 'Needs attention today' }));
+  expect(today.getAllByRole('link').map((l) => l.textContent)).toEqual(['Slow work', 'Waiting for an answer']);
+  expect(today.getByText('Past the SLE of 9 days')).toBeTruthy();
+  await userEvent.click(today.getByRole('button', { name: 'Filter and sort: Why' }));
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Blocked' }));
+  await userEvent.keyboard('{Escape}');
+  expect(today.getAllByRole('link').map((l) => l.textContent)).toEqual(['Waiting for an answer']);
+  expect(within(screen.getByRole('region', { name: 'Still in progress: Sprint 2' })).getByRole('link', { name: 'Slow work' })).toBeTruthy();
+  await userEvent.click(today.getByRole('button', { name: 'Clear all' }));
+  expect(today.getAllByRole('link')).toHaveLength(2);
+
+  const columns = within(screen.getByRole('region', { name: 'Time per column' }));
+  expect(columns.getByRole('row', { name: /^In progress In development 1 2[.,]5 days 8 days 30 – 0$/ })).toBeTruthy();
+  expect(columns.getByRole('row', { name: /^Delivered Delivered 1 too few too few 3 – 0$/ })).toBeTruthy();
+
   await userEvent.selectOptions(screen.getByLabelText('Sprint'), 'Sprint 1');
+  expect(columns.getByRole('row', { name: /30 4[.,]4 days 6$/ })).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'Slowest deliveries: Sprint 1' })).getByRole('row', { name: /Shipped work.* 3 days 2 days 1 days?$/ })).toBeTruthy();
   await userEvent.click(screen.getByRole('link', { name: /^Delivered 1/ }));
   expect(screen.getByRole('heading', { name: 'Delivered: Sprint 1' })).toBeTruthy();
   const list = within(screen.getByRole('region', { name: 'Delivered: Sprint 1' }));

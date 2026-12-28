@@ -122,6 +122,7 @@ State: built and tested with fixed examples, through the API and in the browser.
 - Reads the iteration field of each board, and records which cards were in which iteration from then on.
 - One page per board with counts per sprint, development and release lead time, a suggested SLE, work item age, the release queue, cumulative flow, a forecast, planned against delivered, and how well the board was kept. See [METRICS.md](METRICS.md#8-sprint-report).
 - A status mapping can say whether development is finished in a status.
+- A list of items that need attention today, the time per column and the slowest deliveries. Still to come: scope change per sprint.
 
 ### Phase 10
 

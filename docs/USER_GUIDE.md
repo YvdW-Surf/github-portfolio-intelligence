@@ -34,10 +34,12 @@ Every figure and every count is a link. It opens the items behind it, with the s
 
 **Sprint report** shows one board per sprint. Sprints come from the iterations of the board; without iterations it uses periods of two weeks. The counts follow the moves of issues on the board, also when an issue was never put in the iteration.
 
+- **Needs attention today** lists open work that is blocked, takes longer than the SLE or has not moved for a week, with the reason. Useful in a daily stand-up. The last activity on GitHub shows whether someone is working on it all the same.
 - **Started, still in progress, delivered, done:** select a figure to list its items below it.
 - **Development lead time** runs from started to delivered, **release lead time** from delivered to done. Each says for how many items it is known. Items that skip a column have no lead time; "How well the board was kept" counts them.
 - **Suggested SLE** (service level expectation): 85% of past items were delivered within this many days. Use it as a starting point for a team agreement.
 - **Work item age** shows open work against that SLE. Items close to or above the line are worth discussing first.
+- **Time per column** shows where work spends its time, over six months and in the chosen sprint. **Slowest deliveries** shows the same for the five items that took longest.
 - **Waiting for release** shows what is delivered but not done, and for how long.
 - **Forecast** says how many items the team will probably deliver in a next sprint, from its own pace.
 

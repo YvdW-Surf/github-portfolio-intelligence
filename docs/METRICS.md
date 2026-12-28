@@ -192,7 +192,10 @@ A status mapping can say otherwise, on any level: "After development" or "Still 
 | Unplanned | Delivered in the sprint without being planned in it |
 
 - **Suggested SLE:** the 85th percentile of the development lead time over the last six months, in whole days. With fewer than 20 items it uses twelve months; with fewer than 20 there too, there is none. Release has its own figure.
-- **Work item age:** days since the start for items in development, and since the delivery for items waiting for release.
+- **Work item age:** days since the start for items in development, and since the delivery for items waiting for release. Archived cards no longer wait. Closed issues do, because delivered work is often closed on GitHub before its release.
 - **Forecast:** draws random days from the last six months until the length of a sprint is reached, 10,000 times. The figure is what 85% of those runs reach. Bulk changes are left out. The same data gives the same answer. Needs 20 deliveries.
 - **Cumulative flow:** items per stage at the end of each of the last 26 weeks. Done counts from the start of the chart.
+- **Needs attention today:** open items that are blocked, in development for longer than the suggested SLE, or in development without a status move for 7 days (a setting). It shows today, whichever sprint is chosen. Delivered items are listed only when they are blocked. Blocked follows the same statuses and labels as flow analytics.
+- **Time per column:** days in a column, all visits added up. An item counts on the day it leaves the column for the last time. Left out: items that are still there, and items with a visit whose start is not known. DONE columns and columns that are no longer on the board are not shown.
+- **Slowest deliveries:** the five longest development lead times of a sprint, split over the development columns. "Other columns" is the rest: back in the backlog, delivered and returned, or in a column that is no longer on the board.
 - **What GitHub does not tell:** it keeps no history of the iteration of a card. The synchronisation records changes from the first run with this report. For sprints before that, a card that moved on to a later sprint is missing from Planned.

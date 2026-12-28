@@ -3,6 +3,24 @@ namespace Portfolio.Domain;
 /// <summary>Where a card is in the way from idea to release, for the sprint report.</summary>
 public enum SprintStage { Backlog, Development, Delivered, Done }
 
+/// <summary>Why an item is on the list for today.</summary>
+public enum AttentionReason
+{
+    Blocked,
+    /// <summary>In development for longer than the suggested SLE.</summary>
+    PastTarget,
+    /// <summary>In development without a status move for a number of days, a setting.</summary>
+    Stalled,
+}
+
+/// <summary>One stay in a column. The start is empty when the card was already there when first seen.</summary>
+public sealed record ColumnVisit(string Key, DateTimeOffset? Start, DateTimeOffset? End);
+
+/// <param name="Now">Items in the column at this moment. A delivered item is often closed on GitHub and still waits for its release, so there closed items count too.</param>
+/// <param name="Recent">Days in the column, of items that left it in the last six months.</param>
+/// <param name="Sprints">The same per sprint, in the order of the sprints of the report.</param>
+public sealed record ColumnTime(string Name, SprintStage Stage, int Now, Statistics Recent, IReadOnlyList<Statistics> Sprints);
+
 /// <summary>A period to report on. An iteration of the board, or a fixed period when the board has none. To is not included.</summary>
 /// <param name="IterationId">Empty for a fixed period.</param>
 public sealed record SprintPeriod(long? IterationId, string Title, DateOnly FirstDay, DateOnly LastDay, DateTimeOffset From, DateTimeOffset To);
@@ -13,11 +31,27 @@ public sealed record SprintPeriod(long? IterationId, string Title, DateOnly Firs
 /// <param name="ReturnedAt">Moves back from delivered or done to development or the backlog.</param>
 /// <param name="DevelopmentDays">Started until delivered. Empty when a step was skipped or a moment is not known.</param>
 /// <param name="ReleaseDays">Delivered until done. Empty in the same cases.</param>
+/// <param name="MovedAt">The last status move, or the first moment it was seen in its column when that is not known.</param>
 /// <param name="WaitingSince">For an item that is delivered now, the moment of that delivery, or when it was first seen there.</param>
 public sealed record SprintItem(FlowIssue Issue, string WorkType, string? Status, SprintStage Stage, DateTimeOffset? StartedAt, bool StartIsMinimum, DateTimeOffset? DeliveredAt, DateTimeOffset? DoneAt,
     IReadOnlyList<DateTimeOffset> ReturnedAt, bool SkippedDevelopment, bool SkippedDelivery, bool DeliveredInBulk, double? DevelopmentDays, double? ReleaseDays, DateTimeOffset? WaitingSince,
-    IReadOnlyList<(DateTimeOffset Start, SprintStage Stage)> Stages)
+    IReadOnlyList<(DateTimeOffset Start, SprintStage Stage)> Stages, DateTimeOffset? MovedAt, bool MoveIsMinimum, bool IsBlocked, IReadOnlyList<ColumnVisit> Visits)
 {
+    /// <summary>All days in a column, over every visit. Empty when it was never there, or when a visit has no known start.</summary>
+    public double? DaysIn(string key, DateTimeOffset now)
+    {
+        var visits = Visits.Where(v => v.Key == key).ToList();
+        return visits.Count == 0 || visits.Any(v => v.Start is null) ? null : visits.Sum(v => Math.Max(0, ((v.End ?? now) - v.Start!.Value).TotalDays));
+    }
+
+    /// <summary>When the item left a column for the last time. Empty while it is there, and when it never was.</summary>
+    public DateTimeOffset? Left(string key) => Visits.Any(v => v.Key == key && v.End is null) ? null : Visits.Where(v => v.Key == key).Max(v => v.End);
+
+    /// <summary>The card is on the board, not archived.</summary>
+    public bool IsOnBoard => Issue.Cards.Any(c => c.IsOpen);
+    /// <summary>On the board and not closed on GitHub.</summary>
+    public bool IsOpen => Issue.State == WorkItemState.Open && IsOnBoard;
+
     /// <summary>The stage at a moment. Empty before the card was on the board.</summary>
     public SprintStage? StageAt(DateTimeOffset moment)
     {
@@ -114,7 +148,10 @@ public static class SprintMetrics
             started is { } s && deliveredAt is { } e && !skippedDelivery ? Math.Max(0, (e - s).TotalDays) : null,
             deliveredAt is { } from && doneAt is { } to && !skippedDelivery ? Math.Max(0, (to - from).TotalDays) : null,
             steps[last].Stage == SprintStage.Delivered ? deliveredAt ?? steps[deliveredIndex!.Value].Period.StartedAt : null,
-            [.. steps.Select(x => (x.Period.StartedAt ?? issue.CreatedAt, x.Stage))]);
+            [.. steps.Select(x => (x.Period.StartedAt ?? issue.CreatedAt, x.Stage))],
+            steps[last].Period.StartedAt, Known(last) is null,
+            rules.IsBlocked(issue) || resolve(StatusKeys.Name(steps[last].Period.Status)!)?.Activity == FlowActivity.Blocked,
+            [.. steps.Select(x => new ColumnVisit(StatusKeys.Of(x.Period.Status!), FlowMetrics.KnownStart(x.Period), x.Period.EndedAt))]);
     }
 
     /// <param name="planned">Items per iteration.</param>
@@ -144,6 +181,33 @@ public static class SprintMetrics
         var length = periods.Count == 0 ? 14 : periods[^1].LastDay.DayNumber - periods[^1].FirstDay.DayNumber + 1;
         return new(sprints, development, release, Predict(items, length, now, zone), Flow(items, now, zone));
     }
+
+    /// <summary>
+    /// Why an item needs attention now. Only open work: started and not delivered. A delivered item is listed when it is blocked; otherwise
+    /// waiting for a release is not something the team can act on per item, and the release queue shows it.
+    /// </summary>
+    /// <param name="targetDays">The suggested SLE for development.</param>
+    public static IReadOnlyList<AttentionReason> Attention(SprintItem item, int? targetDays, int stalledDays, DateTimeOffset now)
+    {
+        if (!item.IsOpen || item.Stage is not (SprintStage.Development or SprintStage.Delivered)) return [];
+        var reasons = new List<AttentionReason>();
+        if (item.IsBlocked) reasons.Add(AttentionReason.Blocked);
+        if (item.Stage != SprintStage.Development) return reasons;
+        if (targetDays is { } days && (now - item.StartedAt)?.TotalDays > days) reasons.Add(AttentionReason.PastTarget);
+        if ((now - item.MovedAt)?.TotalDays >= stalledDays) reasons.Add(AttentionReason.Stalled);
+        return reasons;
+    }
+
+    /// <summary>How long items stay in each column of the board. An item counts when it leaves the column, with all its visits together.</summary>
+    /// <param name="columns">The columns to report, in order. Done is left out by the caller: items stay there.</param>
+    public static IReadOnlyList<ColumnTime> Columns(IReadOnlyList<SprintItem> items, IReadOnlyList<(string Name, SprintStage Stage)> columns, IReadOnlyList<SprintPeriod> periods, DateTimeOffset now) =>
+        [.. columns.Select(c =>
+        {
+            var key = StatusKeys.Of(c.Name);
+            var left = items.Select(i => (At: i.Left(key), Days: i.DaysIn(key, now))).Where(x => x.At is not null && x.Days is not null).ToList();
+            Statistics Between(DateTimeOffset from, DateTimeOffset to) => Statistics.Of(left.Where(x => x.At >= from && x.At < to).Select(x => x.Days!.Value));
+            return new ColumnTime(c.Name, c.Stage, items.Count(i => (c.Stage == SprintStage.Delivered ? i.IsOnBoard : i.IsOpen) && i.Status is { } s && StatusKeys.Of(s) == key), Between(now.AddMonths(-6), now), [.. periods.Select(p => Between(p.From, p.To))]);
+        })];
 
     private static IReadOnlyList<long> Ids(IEnumerable<SprintItem> items) => [.. items.Select(i => i.Issue.WorkItemId)];
 

@@ -137,7 +137,7 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         // A longer range would make one request count every item for thousands of weeks.
         if (from < Earliest || to.DayNumber - from.DayNumber > MaxDays) throw new RuleException($"Choose a period from {Earliest:yyyy-MM-dd} onwards and of at most five years.");
         var end = FlowMetrics.StartOf(to.AddDays(1), zone);
-        var options = new FlowOptions(now, zone, FlowMetrics.StartOf(from, zone), end < now ? end : now, Setting(SettingCatalogue.ExcludeNotPlanned) == "true", int.Parse(Setting(SettingCatalogue.BulkSize)));
+        var options = new FlowOptions(now, zone, FlowMetrics.StartOf(from, zone), end < now ? end : now, Setting(SettingCatalogue.ExcludeNotPlanned) == "true", int.Parse(Setting(SettingCatalogue.BulkSize)), int.Parse(Setting(SettingCatalogue.StalledDays)));
 
         var projects = db.Projects.AsNoTracking().VisibleTo(scope).Where(p => p.MissingSince == null
             && (filter.Organisation == null || p.OrganisationId == filter.Organisation) && (filter.Project == null || p.Id == filter.Project));
@@ -158,7 +158,7 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
             var w = g.First().Work;
             return new FlowIssue(w.Id, w.Title, w.Url, w.RepositoryName, w.CreatedAt, w.CreatedAtUnreliable, w.State, w.ClosedAt, w.CloseReason, w.IssueType, w.Labels,
                 [.. g.Select(c => new FlowCard(c.CardId, c.ProjectId, c.OrganisationId, c.IsOpen,
-                    [.. periods[c.CardId].Select(x => new FlowPeriod(x.Status, x.StartedAt, x.EndedAt, x.StartIsKnown, x.Quality))]))]);
+                    [.. periods[c.CardId].Select(x => new FlowPeriod(x.Status, x.StartedAt, x.EndedAt, x.StartIsKnown, x.Quality))]))], w.UpdatedAt);
         }).ToList();
         var mappings = await db.StatusMappings.AsNoTracking().ToListAsync(ct);
         var rules = new FlowRules(await db.ClassificationRules.AsNoTracking().ToListAsync(ct));
