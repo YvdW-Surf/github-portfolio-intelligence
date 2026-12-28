@@ -33,10 +33,13 @@ public sealed record WorkItemData(
 
 public sealed record ProjectData(
     string GitHubId, int Number, string Title, string? Description, string Url, bool IsPrivate, bool IsClosed, DateTimeOffset UpdatedAt,
-    IReadOnlyList<string> Statuses, IReadOnlyList<string> LinkedRepositories, int LinkedTotal);
+    IReadOnlyList<string> Statuses, IReadOnlyList<string> LinkedRepositories, int LinkedTotal, IterationFieldData? Iterations = null);
+/// <param name="Name">People choose the name of the field, such as Sprint.</param>
+public sealed record IterationFieldData(string Name, IReadOnlyList<IterationData> Iterations);
+public sealed record IterationData(string GitHubId, string Title, DateOnly StartDate, int Days);
 
 /// <param name="Content">Null when the content may not be read.</param>
-public sealed record ProjectItemData(string GitHubId, string? Status, bool IsArchived, DateTimeOffset AddedAt, DateTimeOffset UpdatedAt, WorkItemData? Content);
+public sealed record ProjectItemData(string GitHubId, string? Status, bool IsArchived, DateTimeOffset AddedAt, DateTimeOffset UpdatedAt, WorkItemData? Content, string? IterationId = null);
 /// <summary>A status change of an issue or pull request on a project, as GitHub recorded it.</summary>
 public sealed record StatusEventData(string GitHubId, string WorkItemId, string ProjectId, string? PreviousStatus, string? Status, bool WasAutomated, DateTimeOffset OccurredAt);
 public sealed record WorkflowData(long GitHubId, string Name, string Path, string Url, bool IsActive);
@@ -61,7 +64,8 @@ public interface IGitHubReader
     /// <summary>The latest runs on one branch, newest first.</summary>
     Task<IReadOnlyList<WorkflowRunData>> RunsAsync(string repository, long workflow, string branch, CancellationToken ct);
     Task<Listing<ProjectData>> ProjectsAsync(string organisation, CancellationToken ct);
-    Task<Listing<ProjectItemData>> ProjectItemsAsync(string organisation, string projectId, CancellationToken ct);
+    /// <param name="iterationField">The name of the iteration field, when the board has one.</param>
+    Task<Listing<ProjectItemData>> ProjectItemsAsync(string organisation, string projectId, string? iterationField, CancellationToken ct);
     /// <summary>All project status changes of these issues and pull requests, on any project. At most <see cref="HistoryBatch"/> at a time.</summary>
     Task<Listing<StatusEventData>> StatusHistoryAsync(string organisation, IReadOnlyList<string> workItemIds, CancellationToken ct);
     public const int HistoryBatch = 40;

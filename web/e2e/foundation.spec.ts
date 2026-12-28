@@ -161,6 +161,18 @@ test('columns sort and filter with the mouse, the keyboard and on a phone', asyn
   expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('the sprint report follows the iterations of the board', async ({ browser }) => {
+  const admin = await as(browser, 'first-admin');
+  await admin.getByRole('link', { name: 'Sprint report' }).click();
+  await expect(admin.getByRole('heading', { name: 'Sprint report' })).toBeVisible();
+  await expect(admin.getByLabel('Sprint', { exact: true }).locator('option:checked')).toHaveText('Sprint 2 (running)');
+  await admin.getByLabel('Sprint', { exact: true }).selectOption('Sprint 1');
+  await expect(admin).toHaveURL(/sprint=\d{4}-\d\d-\d\d/);
+  await expect(admin.getByText('No column on this board counts as delivered')).toBeVisible();
+  await admin.setViewportSize({ width: 375, height: 750 });
+  expect(await admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('settings are saved, checked and recorded', async ({ browser }) => {
   const admin = await as(browser, 'first-admin');
   await admin.getByRole('link', { name: 'Settings' }).click();

@@ -199,7 +199,7 @@ test('a status mapping shows its effect before it is saved', async () => {
   routes['GET /api/statuses'] = routes['PUT /api/statuses'];
   await userEvent.click(screen.getByRole('button', { name: 'Save 1 change' }));
   const put = requests.find((r) => r.method === 'PUT')!;
-  expect(await put.json()).toEqual({ organisationId: 1, projectId: null, changes: [{ statusKey: 'delivered', category: 'Wip', activity: 'Waiting' }] });
+  expect(await put.json()).toEqual({ organisationId: 1, projectId: null, changes: [{ statusKey: 'delivered', category: 'Wip', activity: 'Waiting', afterDevelopment: null }] });
   expect(await screen.findByText('Set on this level')).toBeTruthy();
 });
 
@@ -360,4 +360,43 @@ test('the work in progress of a project shows the oldest items of all, and sorts
   await userEvent.click(section.getByRole('button', { name: 'Age' }));
   expect(titles()[0]).toBe('Item 0');
   expect(section.getByRole('link', { name: /full list/ }).getAttribute('href')).toBe('/flow/items?metric=InProgress&project=4&sort=-age');
+});
+
+test('the sprint report opens on the running sprint, lists the items behind a figure and says what counts as delivered', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [{ id: 1, login: 'acme', name: null, countsInTotals: true, lastSuccessfulSync: '2026-12-20T09:00:00Z' }] };
+  const project = (id: number, title: string, hasIterations: boolean) => ({ id, organisation: 'acme', number: id, title, description: null, url: 'https://github.test/p', isPrivate: false, isClosed: false, items: 2, statuses: [], repositories: 0, missingSince: null, hasIterations });
+  routes['GET /api/projects'] = { body: [project(1, 'A board without', false), project(2, 'Roadmap', true)] };
+  const none = { count: 0, median: null, average: null, p85: null, p95: null };
+  const sprint = (id: number, firstDay: string, lastDay: string, isRunning: boolean, lists: object) => ({
+    period: { iterationId: id, title: `Sprint ${id}`, firstDay, lastDay, from: `${firstDay}T00:00:00Z`, to: `${lastDay}T23:59:59Z` }, isRunning, started: [], inProgress: [], carriedOver: [], delivered: [], done: [], returned: [], planned: [], plannedDelivered: [], unplanned: [],
+    development: none, release: none, withinTarget: null, skippedDevelopment: [], skippedDelivery: [], inBulk: [], ...lists });
+  const item = (workItemId: number, title: string, stage: string, rest: object) => ({ workItemId, title, url: null, repository: 'acme/api', workType: 'Bug', status: stage === 'Delivered' ? 'Delivered' : 'In progress', stage, startedAt: '2026-12-02T09:00:00Z', deliveredAt: null, doneAt: null,
+    developmentDays: null, releaseDays: null, ageDays: 12, ageIsMinimum: false, sprints: 2, skippedDevelopment: false, skippedDelivery: false, labels: [], ...rest });
+  routes['GET /api/sprints'] = { body: { projectId: 2, title: 'Roadmap', hasIterations: true, leftOut: 3,
+    statuses: [{ name: 'In progress', stage: 'Development' }, { name: 'Delivered', stage: 'Delivered' }, { name: 'In review', stage: 'Delivered' }, { name: 'Done', stage: 'Done' }],
+    items: [item(7, 'Slow work', 'Development', {}), item(8, 'Shipped work', 'Delivered', { deliveredAt: '2026-12-05T09:00:00Z', developmentDays: 3 })],
+    report: { sprints: [sprint(1, '2026-11-30', '2026-12-13', false, { started: [7, 8], inProgress: [7], delivered: [8], planned: [7, 8], plannedDelivered: [8] }), sprint(2, '2026-12-14', '2026-12-27', true, { inProgress: [7], carriedOver: [7] })],
+      developmentTarget: { days: 9, median: 3.2, items: 40, months: 6 }, releaseTarget: { days: null, median: null, items: 4, months: 12 }, forecast: { days: 14, atLeast85: 5, atLeast50: 8, basedOnDays: 183 },
+      flow: [{ week: '2026-12-14', development: 1, delivered: 1, done: 0 }, { week: '2026-12-21', development: 1, delivered: 1, done: 0 }] } } };
+  open('/sprints');
+
+  // The board with iterations comes first, and its running sprint is chosen.
+  expect((await screen.findByLabelText<HTMLSelectElement>('Sprint')).selectedOptions[0]!.textContent).toBe('Sprint 2 (running)');
+  expect(requests.some((r) => r.url.endsWith('/api/sprints?project=2'))).toBe(true);
+  expect(screen.getByText(/Delivered: Delivered, In review\./)).toBeTruthy();
+  expect(screen.getByText(/3 issues left out/)).toBeTruthy();
+  expect(screen.getByText('0 items started this sprint, 1 carried over')).toBeTruthy();
+  expect(screen.getByText('9 days')).toBeTruthy();
+  expect(screen.getByText('5 items or more')).toBeTruthy();
+  expect(screen.getByText('Needs 20 items with both moments known.')).toBeTruthy();
+  expect(screen.getByRole('img', { name: /^Work item age: 1 item\. 85% within 9 days/ })).toBeTruthy();
+
+  await userEvent.selectOptions(screen.getByLabelText('Sprint'), 'Sprint 1');
+  await userEvent.click(screen.getByRole('link', { name: /^Delivered 1/ }));
+  expect(screen.getByRole('heading', { name: 'Delivered: Sprint 1' })).toBeTruthy();
+  const list = within(screen.getByRole('region', { name: 'Delivered: Sprint 1' }));
+  expect(list.getByRole('link', { name: 'Shipped work' }).getAttribute('href')).toBe('/items/8');
+  expect(list.queryByRole('link', { name: 'Slow work' })).toBeNull();
+  expect(screen.getByRole('link', { name: /^Planned and delivered 1 of 2/ })).toBeTruthy();
 });

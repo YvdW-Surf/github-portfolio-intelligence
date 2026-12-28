@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSprints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/statuses": {
         parameters: {
             query?: never;
@@ -576,6 +592,10 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
         };
+        BoardStatus: {
+            name: string;
+            stage: components["schemas"]["SprintStage"];
+        };
         CardHistoryView: {
             /** Format: int64 */
             projectId: number;
@@ -704,6 +724,16 @@ export interface components {
             previousTo: string;
             previous: components["schemas"]["FlowSummary"];
         };
+        Forecast: {
+            /** Format: int32 */
+            days: number;
+            /** Format: int32 */
+            atLeast85: number;
+            /** Format: int32 */
+            atLeast50: number;
+            /** Format: int32 */
+            basedOnDays: number;
+        };
         GitHubConnectionView: {
             isConfigured: boolean;
             problem: null | string;
@@ -753,6 +783,7 @@ export interface components {
         Mapping: {
             category: components["schemas"]["StatusCategory"];
             activity: null | components["schemas"]["FlowActivity"];
+            afterDevelopment?: null | boolean;
         };
         /** @enum {unknown} */
         MappingLevel: "Portfolio" | "Organisation" | "Project";
@@ -844,6 +875,7 @@ export interface components {
             repositories: number;
             /** Format: date-time */
             missingSince: null | string;
+            hasIterations: boolean;
         };
         /** @enum {unknown} */
         RelationshipDecision: "None" | "Confirmed" | "Rejected" | "Added";
@@ -1014,6 +1046,16 @@ export interface components {
             projectId: null | number;
             changes: components["schemas"]["StatusChange"][];
         };
+        ServiceLevel: {
+            /** Format: int32 */
+            days: null | number;
+            /** Format: double */
+            median: null | number;
+            /** Format: int32 */
+            items: number;
+            /** Format: int32 */
+            months: number;
+        };
         SessionUser: {
             /** Format: int64 */
             id: number;
@@ -1051,6 +1093,97 @@ export interface components {
             inherited: string;
             isOverridden: boolean;
         };
+        SprintFigures: {
+            period: components["schemas"]["SprintPeriod"];
+            isRunning: boolean;
+            started: number[];
+            inProgress: number[];
+            carriedOver: number[];
+            delivered: number[];
+            done: number[];
+            returned: number[];
+            planned: number[];
+            plannedDelivered: number[];
+            unplanned: number[];
+            development: components["schemas"]["Statistics"];
+            release: components["schemas"]["Statistics"];
+            /** Format: double */
+            withinTarget: null | number;
+            skippedDevelopment: number[];
+            skippedDelivery: number[];
+            inBulk: number[];
+        };
+        SprintItemView: {
+            /** Format: int64 */
+            workItemId: number;
+            title: string;
+            url: null | string;
+            repository: null | string;
+            workType: string;
+            status: null | string;
+            stage: components["schemas"]["SprintStage"];
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            deliveredAt: null | string;
+            /** Format: date-time */
+            doneAt: null | string;
+            /** Format: double */
+            developmentDays: null | number;
+            /** Format: double */
+            releaseDays: null | number;
+            /** Format: double */
+            ageDays: null | number;
+            ageIsMinimum: boolean;
+            /** Format: int32 */
+            sprints: number;
+            skippedDevelopment: boolean;
+            skippedDelivery: boolean;
+            labels: string[];
+        };
+        SprintPeriod: {
+            /** Format: int64 */
+            iterationId: null | number;
+            title: string;
+            /** Format: date */
+            firstDay: string;
+            /** Format: date */
+            lastDay: string;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+        };
+        SprintReport: {
+            sprints: components["schemas"]["SprintFigures"][];
+            developmentTarget: components["schemas"]["ServiceLevel"];
+            releaseTarget: components["schemas"]["ServiceLevel"];
+            forecast: null | components["schemas"]["Forecast"];
+            flow: components["schemas"]["StageCount"][];
+        };
+        SprintReportView: {
+            /** Format: int64 */
+            projectId: number;
+            title: string;
+            hasIterations: boolean;
+            statuses: components["schemas"]["BoardStatus"][];
+            /** Format: int32 */
+            leftOut: number;
+            report: components["schemas"]["SprintReport"];
+            items: components["schemas"]["SprintItemView"][];
+        };
+        /** @enum {unknown} */
+        SprintStage: "Backlog" | "Development" | "Delivered" | "Done";
+        StageCount: {
+            /** Format: date */
+            week: string;
+            /** Format: int32 */
+            development: number;
+            /** Format: int32 */
+            delivered: number;
+            /** Format: int32 */
+            done: number;
+        };
         Statistics: {
             /** Format: int32 */
             count: number;
@@ -1069,6 +1202,7 @@ export interface components {
             statusKey: string;
             category: null | components["schemas"]["StatusCategory"];
             activity: null | components["schemas"]["FlowActivity"];
+            afterDevelopment?: null | boolean;
         };
         StatusCount: {
             name: string;
@@ -1484,6 +1618,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlowItemView"][];
+                };
+            };
+        };
+    };
+    getSprints: {
+        parameters: {
+            query: {
+                project: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintReportView"];
                 };
             };
         };

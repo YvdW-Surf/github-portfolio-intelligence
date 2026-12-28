@@ -115,6 +115,14 @@ State: built and tested with fixed examples, through the API and in the browser.
 - **Security review** in [SECURITY_REVIEW.md](SECURITY_REVIEW.md). One change: API answers are no longer kept in the browser's cache.
 - **Guides:** a [user guide](USER_GUIDE.md) for readers and editors. Installation, access and operation were already covered.
 
+### Addition: sprint report
+
+State: built and tested with fixed examples, through the API and in the browser. The calculation was also checked on a copy of real data, without real iterations.
+
+- Reads the iteration field of each board, and records which cards were in which iteration from then on.
+- One page per board with counts per sprint, development and release lead time, a suggested SLE, work item age, the release queue, cumulative flow, a forecast, planned against delivered, and how well the board was kept. See [METRICS.md](METRICS.md#8-sprint-report).
+- A status mapping can say whether development is finished in a status.
+
 ### Phase 10
 
 | Phase | Items | Done when | Depends on |

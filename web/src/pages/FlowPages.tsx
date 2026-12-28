@@ -31,7 +31,7 @@ export const leftOutLabels: Record<LeftOut, string> = {
 export function CategoryLabel({ mapping }: { mapping: Mapping | null }) {
   if (!mapping?.category) return <Group gap={6} wrap="nowrap" c="var(--state-warning)"><IconQuestionMark size={16} aria-hidden /><Text size="sm" c="var(--state-warning)">Not mapped</Text></Group>;
   const [label, CategoryIcon, color] = categoryLabels[mapping.category];
-  return <Group gap={6} wrap="nowrap" c={color}><CategoryIcon size={16} aria-hidden /><Text size="sm" c={color}>{label}{mapping.activity ? `, ${activityLabels[mapping.activity]}` : ''}</Text></Group>;
+  return <Group gap={6} wrap="nowrap" c={color}><CategoryIcon size={16} aria-hidden /><Text size="sm" c={color}>{label}{mapping.activity ? `, ${activityLabels[mapping.activity]}` : ''}{mapping.afterDevelopment === null || mapping.afterDevelopment === undefined ? '' : mapping.afterDevelopment ? ', after development' : ', still in development'}</Text></Group>;
 }
 
 /** Organisation, project and period come from the address, so a view can be shared. */
@@ -214,13 +214,15 @@ export function FlowItemsPage() {
   );
 }
 
-type Choice = `${StatusCategory}|${FlowActivity | ''}` | '' | 'reset';
+type Choice = `${StatusCategory}|${FlowActivity | ''}${'' | '|yes' | '|no'}` | '' | 'reset';
 const choices: { value: Choice; label: string }[] = [
   { value: '', label: 'No change' }, { value: 'ToDo|', label: 'To do' }, { value: 'Wip|Active', label: 'In progress, active' }, { value: 'Wip|Waiting', label: 'In progress, waiting' },
-  { value: 'Wip|Blocked', label: 'In progress, blocked' }, { value: 'Done|', label: 'Done' }, { value: 'Excluded|', label: 'Excluded' },
+  { value: 'Wip|Blocked', label: 'In progress, blocked' },
+  { value: 'Wip|Active|yes', label: 'After development, active' }, { value: 'Wip|Waiting|yes', label: 'After development, waiting' },
+  { value: 'Wip|Active|no', label: 'Still in development, active' }, { value: 'Wip|Waiting|no', label: 'Still in development, waiting' }, { value: 'Done|', label: 'Done' }, { value: 'Excluded|', label: 'Excluded' },
 ];
 const toChoice = (m: Mapping): Choice => `${m.category}|${m.activity ?? ''}` as Choice;
-const fromChoice = (c: Choice) => (c === 'reset' ? { category: null, activity: null } : { category: c.split('|')[0] as StatusCategory, activity: (c.split('|')[1] || null) as FlowActivity | null });
+const fromChoice = (c: Choice) => (c === 'reset' ? { category: null, activity: null, afterDevelopment: null } : { category: c.split('|')[0] as StatusCategory, activity: (c.split('|')[1] || null) as FlowActivity | null, afterDevelopment: c.endsWith('|yes') ? true : c.endsWith('|no') ? false : null });
 
 /** Status mapping and rules. The page address holds the level, so a link can point to one project's mapping. */
 export function ConfigurationPage() {
@@ -247,7 +249,7 @@ export function ConfigurationPage() {
     { key: 'applies', label: 'Applies now', sort: (s) => meaning(appliesNow(s)), cell: (s) => <><CategoryLabel mapping={appliesNow(s)} />{s.own ? <Text size="xs" c="dimmed">Set on this level</Text> : s.inheritedFrom && <Text size="xs" c="dimmed">From {s.inheritedFrom === 'Portfolio' ? 'all organisations' : 'the organisation'}</Text>}</> },
     { key: 'suggestion', label: 'Suggestion', sort: (s) => meaning(s.suggestion), cell: (s) => {
       const applies = appliesNow(s);
-      return s.suggestion ? <Group gap="xs" wrap="nowrap"><CategoryLabel mapping={s.suggestion} />{canEdit && (!applies || toChoice(applies) !== toChoice(s.suggestion)) && <Button size="compact-xs" variant="default" onClick={() => choose(s.key, toChoice(s.suggestion!))}>Accept</Button>}</Group> : '–';
+      return s.suggestion ? <Group gap="xs" wrap="nowrap"><CategoryLabel mapping={s.suggestion} />{canEdit && (!applies || !toChoice(applies).startsWith(toChoice(s.suggestion))) && <Button size="compact-xs" variant="default" onClick={() => choose(s.key, toChoice(s.suggestion!))}>Accept</Button>}</Group> : '–';
     } },
     ...(canEdit ? [{ key: 'change', label: 'Change', cell: (s: StatusRow) => (
       <NativeSelect aria-label={`Meaning of ${s.names[0]}`} size="xs" value={changes[s.key] ?? ''} onChange={(e) => choose(s.key, e.currentTarget.value as Choice)}
@@ -257,7 +259,7 @@ export function ConfigurationPage() {
   const levels = [{ value: '', label: 'All organisations (administrators)' }, ...(organisations.data ?? []).map((o) => ({ value: `organisation:${o.id}`, label: `Organisation: ${o.login}` })),
     ...(projects.data ?? []).map((p) => ({ value: `project:${p.id}`, label: `Project: ${p.title} (${p.organisation})` }))];
   return (
-    <Page title="Configuration" description="What each board status means for the flow figures, and rules for work types and blocked work, and the weights of repository health. A project uses its own mapping, then its organisation's, then the one for all organisations. Suggestions have no effect until you accept them.">
+    <Page title="Configuration" description="What each board status means for the flow figures, and rules for work types and blocked work, and the weights of repository health. A project uses its own mapping, then its organisation's, then the one for all organisations. Suggestions have no effect until you accept them. For the sprint report, a status can also say whether development is finished; otherwise the name and the place of the column decide.">
       <NativeSelect label="Level" maw={480} value={level} data={levels} onChange={(e) => { setParams({ level: e.currentTarget.value }, { replace: true }); setChanges({}); preview.reset(); }} />
       <Loaded query={statuses}>
         {(view) => (

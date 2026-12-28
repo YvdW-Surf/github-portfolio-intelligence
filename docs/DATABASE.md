@@ -11,6 +11,9 @@ erDiagram
   organisation ||--o{ repository : owns
   organisation ||--o{ project : owns
   project ||--o{ project_status : has
+  project ||--o{ project_iteration : has
+  project_iteration ||--o{ planned_item : plans
+  project_item ||--o{ planned_item : "planned in"
   project ||--o{ project_repository : relates
   repository ||--o{ project_repository : relates
   repository |o--o{ work_item : contains
@@ -62,6 +65,21 @@ erDiagram
     boolean is_current
     timestamptz first_seen
     timestamptz last_seen
+  }
+  project_iteration {
+    bigint id PK
+    bigint project_id FK
+    text github_id "unique per project"
+    text title
+    date start_date
+    int days
+    timestamptz missing_since
+  }
+  planned_item {
+    bigint iteration_id PK
+    bigint project_item_id PK
+    timestamptz first_seen
+    timestamptz removed_at "kept, because GitHub has no history of it"
   }
   project_repository {
     bigint id PK
@@ -207,6 +225,7 @@ erDiagram
     text status_key
     text category "ToDo, Wip, Done, Excluded"
     text activity "Active, Waiting, Blocked"
+    boolean after_development "empty: name and column order decide"
     bigint confirmed_by FK
     timestamptz confirmed_at
   }

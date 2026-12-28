@@ -17,6 +17,8 @@ public class PortfolioDb(DbContextOptions<PortfolioDb> options) : DbContext(opti
     public DbSet<ProjectRepository> ProjectRepositories => Set<ProjectRepository>();
     public DbSet<WorkItem> WorkItems => Set<WorkItem>();
     public DbSet<ProjectItem> ProjectItems => Set<ProjectItem>();
+    public DbSet<ProjectIteration> ProjectIterations => Set<ProjectIteration>();
+    public DbSet<PlannedItem> PlannedItems => Set<PlannedItem>();
     public DbSet<Workflow> Workflows => Set<Workflow>();
     public DbSet<WorkflowRun> WorkflowRuns => Set<WorkflowRun>();
     public DbSet<Release> Releases => Set<Release>();

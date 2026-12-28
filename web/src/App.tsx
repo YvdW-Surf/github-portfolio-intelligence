@@ -2,7 +2,7 @@ import { ActionIcon, Alert, AppShell, Badge, Box, Burger, Button, Card, Center, 
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBrandGithub, IconBuilding, IconChartLine, IconClipboardList, IconDeviceDesktop, IconFolders, IconGitFork, IconHistory, IconLayoutDashboard,
-  IconAdjustments, IconLogout, IconMoon, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
+  IconAdjustments, IconLogout, IconMoon, IconRun, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -14,6 +14,7 @@ import { ConfigurationPage, FlowItemsPage, FlowPage } from './pages/FlowPages';
 import { ProjectsPage, RelationshipsPage, ReportPage, RepositoriesPage } from './pages/DataPages';
 import { PortfolioPage } from './pages/Dashboard';
 import { ProjectPage, RepositoryPage, WorkItemPage } from './pages/DetailPages';
+import { SprintsPage } from './pages/SprintsPage';
 import { OrganisationsPage } from './pages/OrganisationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
@@ -26,6 +27,7 @@ const main = [
   { path: '/projects', label: 'Projects', icon: IconFolders, page: () => <ProjectsPage /> },
   { path: '/repositories', label: 'Repositories', icon: IconGitFork, page: (canEdit: boolean) => <RepositoriesPage canEdit={canEdit} /> },
   { path: '/flow', label: 'Flow analytics', icon: IconChartLine, page: (canEdit: boolean) => <FlowPage canEdit={canEdit} /> },
+  { path: '/sprints', label: 'Sprint report', icon: IconRun, page: () => <SprintsPage /> },
   { path: '/relationships', label: 'Relationships', icon: IconTopologyStar3, page: (canEdit: boolean) => <RelationshipsPage canEdit={canEdit} /> },
   { path: '/report', label: 'Discovery report', icon: IconClipboardList, page: () => <ReportPage /> },
 ];

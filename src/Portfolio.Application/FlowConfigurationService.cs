@@ -15,7 +15,8 @@ public sealed record StatusLevelView(MappingLevel Level, long? OrganisationId, l
 
 /// <param name="Category">Empty removes the mapping on this level, so the inherited one applies again.</param>
 /// <param name="Activity">Only for WIP.</param>
-public sealed record StatusChange(string StatusKey, StatusCategory? Category, FlowActivity? Activity);
+/// <param name="AfterDevelopment">Only for WIP: whether development is finished, for the sprint report. Empty lets the name and the column order decide.</param>
+public sealed record StatusChange(string StatusKey, StatusCategory? Category, FlowActivity? Activity, bool? AfterDevelopment = null);
 
 public sealed record SaveStatuses(long? OrganisationId, long? ProjectId, IReadOnlyList<StatusChange> Changes);
 
@@ -53,7 +54,7 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
             var inherited = mappings.Inherited(organisationId, projectId, projectOrganisation, g.Key);
             var mine = own.GetValueOrDefault(g.Key);
             return new StatusRow(g.Key, [.. g.Distinct().Order()], onBoards.Any(s => s.IsCurrent && StatusKeys.Of(s.Name) == g.Key),
-                current.Where(c => StatusKeys.Of(c.Name) == g.Key).Sum(c => c.Count), mine is null ? null : new(mine.Category, mine.Activity),
+                current.Where(c => StatusKeys.Of(c.Name) == g.Key).Sum(c => c.Count), mine is null ? null : mine.ToMapping(),
                 inherited?.Mapping, inherited?.Level, StatusKeys.Suggest(g.Key));
         }).OrderByDescending(r => r.IsOnBoard).ThenByDescending(r => r.Items).ThenBy(r => r.Key).ToList();
         return new(level, organisationId, projectId, title, canEdit, rows.Count(r => r.Own is null && r.Inherited is null), rows);
@@ -72,7 +73,7 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
                 var row = existing.GetValueOrDefault(change.StatusKey);
                 if (change.Category is not { } category) { if (row is not null) db.StatusMappings.Remove(row); continue; }
                 if (row is null) db.StatusMappings.Add(row = new StatusMapping { OrganisationId = body.ProjectId is null ? body.OrganisationId : null, ProjectId = body.ProjectId, StatusKey = change.StatusKey });
-                (row.Category, row.Activity, row.ConfirmedBy, row.ConfirmedAt) = (category, change.Activity, actorId, now);
+                (row.Category, row.Activity, row.AfterDevelopment, row.ConfirmedBy, row.ConfirmedAt) = (category, change.Activity, change.AfterDevelopment, actorId, now);
             }
             // Status names can be private and every administrator can read the audit log, so it holds only numbers.
             db.AuditEntries.Add(AuditFactory.Create(clock, actorId, "status.map", Target(level, body.OrganisationId, body.ProjectId), null, new { changes = changes.Count }));
@@ -90,7 +91,7 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
         var after = data.Mappings.Where(m => !(m.ProjectId == body.ProjectId && (body.ProjectId != null || m.OrganisationId == body.OrganisationId) && changes.Any(c => c.StatusKey == m.StatusKey))).ToList();
         after.AddRange(changes.Where(c => c.Category is not null).Select(c => new StatusMapping
         {
-            OrganisationId = body.ProjectId is null ? body.OrganisationId : null, ProjectId = body.ProjectId, StatusKey = c.StatusKey, Category = c.Category!.Value, Activity = c.Activity,
+            OrganisationId = body.ProjectId is null ? body.OrganisationId : null, ProjectId = body.ProjectId, StatusKey = c.StatusKey, Category = c.Category!.Value, Activity = c.Activity, AfterDevelopment = c.AfterDevelopment,
         }));
         FlowSummary Summary(IEnumerable<StatusMapping> mappings)
         {
@@ -150,7 +151,7 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
     private static List<StatusChange> Validate(IReadOnlyList<StatusChange> changes)
     {
         if (changes.Count is 0 or > 500) throw new RuleException("Send between 1 and 500 changes.");
-        var result = changes.Select(c => c with { StatusKey = StatusKeys.Of(c.StatusKey), Activity = c.Category == StatusCategory.Wip ? c.Activity : null }).ToList();
+        var result = changes.Select(c => c with { StatusKey = StatusKeys.Of(c.StatusKey), Activity = c.Category == StatusCategory.Wip ? c.Activity : null, AfterDevelopment = c.Category == StatusCategory.Wip ? c.AfterDevelopment : null }).ToList();
         if (result.Any(c => c.StatusKey.Length is 0 or > 200)) throw new RuleException("Every change needs a status name of at most 200 characters.");
         if (result.GroupBy(c => c.StatusKey).Any(g => g.Count() > 1)) throw new RuleException("A status appears more than once.");
         return result;

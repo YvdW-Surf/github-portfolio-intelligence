@@ -73,19 +73,27 @@ public sealed class GitHubReader(GitHubTransport transport) : IGitHubReader
         PagesAsync(organisation, $"{organisation} projects", """
             query($owner:String!,$after:String){organization(login:$owner){projectsV2(first:20,after:$after,orderBy:{field:NUMBER,direction:ASC}){pageInfo{hasNextPage endCursor} nodes{
               id number title shortDescription url public closed updatedAt repositories(first:100){totalCount nodes{id}}
-              field(name:"Status"){... on ProjectV2SingleSelectField{options{name}}}}}}}
+              field(name:"Status"){... on ProjectV2SingleSelectField{options{name}}}
+              fields(first:50){nodes{... on ProjectV2IterationField{name configuration{iterations{id title startDate duration} completedIterations{id title startDate duration}}}}}}}}}
             """, new { owner = organisation }, d => Prop(d, "organization", "projectsV2"), p => new ProjectData(
                 Str(p, "id")!, p.GetProperty("number").GetInt32(), Str(p, "title")!, Str(p, "shortDescription"), Str(p, "url")!, !Flag(p, "public"), Flag(p, "closed"), Date(p, "updatedAt")!.Value,
-                [.. List(Prop(p, "field"), "options").Select(o => Str(o, "name")!)], [.. Nodes(p, "repositories").Select(r => Str(r, "id")!)], Count(p, "repositories")), ct);
+                [.. List(Prop(p, "field"), "options").Select(o => Str(o, "name")!)], [.. Nodes(p, "repositories").Select(r => Str(r, "id")!)], Count(p, "repositories"), ReadIterations(p)), ct);
+
+    /// <summary>A board can have several iteration fields; the one with the most iterations is taken to hold the sprints.</summary>
+    private static IterationFieldData? ReadIterations(JsonElement project) => Nodes(project, "fields").Where(f => Prop(f, "configuration").ValueKind == JsonValueKind.Object)
+        .Select(f => new IterationFieldData(Str(f, "name")!, [.. List(Prop(f, "configuration"), "iterations").Concat(List(Prop(f, "configuration"), "completedIterations"))
+            .Select(i => new IterationData(Str(i, "id")!, Str(i, "title")!, DateOnly.ParseExact(Str(i, "startDate")!, "yyyy-MM-dd", CultureInfo.InvariantCulture), i.GetProperty("duration").GetInt32()))]))
+        .Where(f => f.Iterations.Count > 0).MaxBy(f => f.Iterations.Count);
 
     // GitHub leaves archived items out unless they are requested: 61% of the items found in phase 1.
-    public Task<Listing<ProjectItemData>> ProjectItemsAsync(string organisation, string projectId, CancellationToken ct) =>
+    public Task<Listing<ProjectItemData>> ProjectItemsAsync(string organisation, string projectId, string? iterationField, CancellationToken ct) =>
         PagesAsync(organisation, "project items", """
-            query($id:ID!,$after:String){node(id:$id){... on ProjectV2{items(first:100,after:$after,archivedStates:[ARCHIVED,NOT_ARCHIVED]){pageInfo{hasNextPage endCursor} nodes{
+            query($id:ID!,$after:String,$iteration:String!,$hasIterations:Boolean!){node(id:$id){... on ProjectV2{items(first:100,after:$after,archivedStates:[ARCHIVED,NOT_ARCHIVED]){pageInfo{hasNextPage endCursor} nodes{
               id isArchived createdAt updatedAt fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}
+              iteration:fieldValueByName(name:$iteration) @include(if:$hasIterations){... on ProjectV2ItemFieldIterationValue{iterationId}}
               content{__typename ... on DraftIssue{id title createdAt updatedAt} ... on Issue{ ITEM_FIELDS stateReason issueType{name}} ... on PullRequest{ ITEM_FIELDS }}}}}}}
-            """, new { id = projectId }, d => Prop(d, "node", "items"), i => new ProjectItemData(
-                Str(i, "id")!, StatusKeys.Name(Str(Prop(i, "fieldValueByName"), "name")), Flag(i, "isArchived"), Date(i, "createdAt")!.Value, Date(i, "updatedAt")!.Value, ReadItem(Prop(i, "content"))), ct);
+            """, new { id = projectId, iteration = iterationField ?? "", hasIterations = iterationField is not null }, d => Prop(d, "node", "items"), i => new ProjectItemData(
+                Str(i, "id")!, StatusKeys.Name(Str(Prop(i, "fieldValueByName"), "name")), Flag(i, "isArchived"), Date(i, "createdAt")!.Value, Date(i, "updatedAt")!.Value, ReadItem(Prop(i, "content")), Str(Prop(i, "iteration"), "iterationId")), ct);
 
     private const string StatusEvents = "timelineItems(first:100,after:$after,itemTypes:[PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]){pageInfo{hasNextPage endCursor} nodes{"
         + "... on ProjectV2ItemStatusChangedEvent{id createdAt previousStatus status wasAutomated project{id}}}}";

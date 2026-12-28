@@ -14,7 +14,7 @@ public sealed record WorkflowView(string Name, string Url, bool IsActive, bool I
 public sealed record ReleaseView(string? Name, string Tag, string Url, bool IsPrerelease, DateTimeOffset PublishedAt);
 public sealed record RepositoryDetailView(long Id, IReadOnlyList<WorkflowView> Workflows, IReadOnlyList<ReleaseView> Releases);
 public sealed record ProjectView(long Id, string Organisation, int Number, string Title, string? Description, string Url, bool IsPrivate, bool IsClosed, DateTimeOffset UpdatedAt,
-    int Items, int ArchivedItems, int WithoutStatus, int Unreadable, IReadOnlyList<StatusCount> Statuses, int Repositories, DateTimeOffset? MissingSince);
+    int Items, int ArchivedItems, int WithoutStatus, int Unreadable, IReadOnlyList<StatusCount> Statuses, int Repositories, DateTimeOffset? MissingSince, bool HasIterations);
 public sealed record CiCount(CiState State, int Repositories);
 public sealed record NotCounted(IReadOnlyList<string> Organisations, int Forks, int Archived, int Missing);
 public sealed record OverviewView(int Organisations, int Projects, int Repositories, int OpenIssues, int OpenPullRequests, IReadOnlyList<CiCount> Ci, NotCounted NotCounted);
@@ -79,6 +79,7 @@ public class PortfolioQueries(IPortfolioDb db)
         var counts = (await BoardItems(scope).GroupBy(i => new { i.ProjectId, i.CurrentStatus })
             .Select(g => new { g.Key.ProjectId, g.Key.CurrentStatus, Items = g.Count(), Archived = g.Count(i => i.IsArchived), Unreadable = g.Count(i => i.WorkItemId == null) }).ToListAsync(ct)).ToLookup(x => x.ProjectId);
         var repositories = (await ConfirmedAsync(scope, ct)).CountBy(x => x.ProjectId).ToDictionary();
+        var withIterations = (await db.ProjectIterations.Where(i => i.MissingSince == null).Select(i => i.ProjectId).Distinct().ToListAsync(ct)).ToHashSet();
         return [.. projects.Select(p =>
         {
             var rows = counts[p.Id].ToList();
@@ -86,7 +87,7 @@ public class PortfolioQueries(IPortfolioDb db)
                 rows.Sum(r => r.Items), rows.Sum(r => r.Archived), rows.Where(r => r.CurrentStatus is null).Sum(r => r.Items), rows.Sum(r => r.Unreadable),
                 [.. p.Statuses.OrderByDescending(s => s.IsCurrent).ThenBy(s => s.Position)
                     .Select(s => new StatusCount(s.Name, s.IsCurrent, rows.Where(r => r.CurrentStatus == s.Name).Sum(r => r.Items))).Where(s => s.IsCurrent || s.Items > 0)],
-                repositories.GetValueOrDefault(p.Id), p.MissingSince);
+                repositories.GetValueOrDefault(p.Id), p.MissingSince, withIterations.Contains(p.Id));
         })];
     }
 

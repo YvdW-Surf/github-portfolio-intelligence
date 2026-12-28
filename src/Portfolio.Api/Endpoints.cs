@@ -72,6 +72,8 @@ public static class Endpoints
             await flow.ReportAsync(await users.ScopeAsync(http.User.UserId(), ct), new FlowFilter(organisation, project, from, to), ct)).WithName("getFlow");
         api.MapGet("/flow/items", async (FlowMetric metric, long? organisation, long? project, DateOnly? from, DateOnly? to, HttpContext http, UserService users, FlowService flow, CancellationToken ct) =>
             await flow.ItemsAsync(await users.ScopeAsync(http.User.UserId(), ct), new FlowFilter(organisation, project, from, to), metric, ct)).WithName("listFlowItems");
+        api.MapGet("/sprints", async (long project, HttpContext http, UserService users, SprintService sprints, CancellationToken ct) =>
+            await sprints.ReportAsync(await users.ScopeAsync(http.User.UserId(), ct), project, ct)).WithName("getSprints");
         api.MapGet("/statuses", async (long? organisationId, long? projectId, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>
             await config.StatusesAsync(await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), organisationId, projectId, ct)).WithName("listStatuses");
         api.MapPut("/statuses", async (SaveStatuses body, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>

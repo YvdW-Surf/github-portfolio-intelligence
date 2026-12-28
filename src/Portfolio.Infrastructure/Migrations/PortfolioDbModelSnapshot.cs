@@ -376,6 +376,33 @@ namespace Portfolio.Infrastructure.Migrations
                     b.ToTable("organisation_access", (string)null);
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.PlannedItem", b =>
+                {
+                    b.Property<long>("IterationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("iteration_id");
+
+                    b.Property<long>("ProjectItemId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_item_id");
+
+                    b.Property<DateTimeOffset>("FirstSeen")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at");
+
+                    b.HasKey("IterationId", "ProjectItemId")
+                        .HasName("pk_planned_item");
+
+                    b.HasIndex("ProjectItemId")
+                        .HasDatabaseName("ix_planned_item_project_item_id");
+
+                    b.ToTable("planned_item", (string)null);
+                });
+
             modelBuilder.Entity("Portfolio.Domain.Project", b =>
                 {
                     b.Property<long>("Id")
@@ -509,6 +536,51 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasDatabaseName("ix_project_item_project_id_current_status");
 
                     b.ToTable("project_item", (string)null);
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.ProjectIteration", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Days")
+                        .HasColumnType("integer")
+                        .HasColumnName("days");
+
+                    b.Property<string>("GitHubId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("github_id");
+
+                    b.Property<DateTimeOffset?>("MissingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("missing_since");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_iteration");
+
+                    b.HasIndex("ProjectId", "GitHubId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_iteration_project_id_github_id");
+
+                    b.ToTable("project_iteration", (string)null);
                 });
 
             modelBuilder.Entity("Portfolio.Domain.ProjectRepository", b =>
@@ -952,6 +1024,10 @@ namespace Portfolio.Infrastructure.Migrations
                     b.Property<string>("Activity")
                         .HasColumnType("text")
                         .HasColumnName("activity");
+
+                    b.Property<bool?>("AfterDevelopment")
+                        .HasColumnType("boolean")
+                        .HasColumnName("after_development");
 
                     b.Property<string>("Category")
                         .IsRequired()
@@ -1486,6 +1562,23 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasConstraintName("fk_organisation_access_app_user_user_id");
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.PlannedItem", b =>
+                {
+                    b.HasOne("Portfolio.Domain.ProjectIteration", null)
+                        .WithMany()
+                        .HasForeignKey("IterationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_planned_item_project_iteration_iteration_id");
+
+                    b.HasOne("Portfolio.Domain.ProjectItem", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_planned_item_project_items_project_item_id");
+                });
+
             modelBuilder.Entity("Portfolio.Domain.Project", b =>
                 {
                     b.HasOne("Portfolio.Domain.Organisation", null)
@@ -1510,6 +1603,16 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasForeignKey("WorkItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_project_item_work_item_work_item_id");
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.ProjectIteration", b =>
+                {
+                    b.HasOne("Portfolio.Domain.Project", null)
+                        .WithMany("Iterations")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_iteration_project_project_id");
                 });
 
             modelBuilder.Entity("Portfolio.Domain.ProjectRepository", b =>
@@ -1690,6 +1793,8 @@ namespace Portfolio.Infrastructure.Migrations
 
             modelBuilder.Entity("Portfolio.Domain.Project", b =>
                 {
+                    b.Navigation("Iterations");
+
                     b.Navigation("Statuses");
                 });
 #pragma warning restore 612, 618

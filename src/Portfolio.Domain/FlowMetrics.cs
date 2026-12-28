@@ -100,6 +100,7 @@ public sealed record FlowReport(
 public static class FlowMetrics
 {
     private static readonly string[] ClosedAsExcluded = ["NOT_PLANNED", "DUPLICATE"];
+    internal static bool IsClosedAsExcluded(FlowIssue issue) => issue.State == WorkItemState.Closed && issue.CloseReason is { } reason && ClosedAsExcluded.Contains(reason);
 
     /// <param name="resolve">The mapping of a status on a card's board, or null when it has none.</param>
     /// <param name="bulk">Moments at which a card entered a status as part of a bulk change, per project.</param>
@@ -117,7 +118,7 @@ public static class FlowMetrics
         var current = counted.Count == 0 ? null : done ? counted.MaxBy(c => c.CompletedAt ?? DateTimeOffset.MinValue)
             : counted.FirstOrDefault(c => c.Category == StatusCategory.Wip) ?? counted.FirstOrDefault(c => c.Category is not null) ?? counted[0];
 
-        var excluded = (options.ExcludeClosedAsNotPlanned && issue.State == WorkItemState.Closed && issue.CloseReason is { } reason && ClosedAsExcluded.Contains(reason))
+        var excluded = (options.ExcludeClosedAsNotPlanned && IsClosedAsExcluded(issue))
             || (counted.Count > 0 && counted.All(c => c.Category == StatusCategory.Excluded));
 
         // The clock starts at the first entry into WIP on any board, before completion.
@@ -179,7 +180,7 @@ public static class FlowMetrics
     private static double Days(FlowPeriod p, DateTimeOffset now) => p.StartedAt is { } start ? Math.Max(0, ((p.EndedAt ?? now) - start).TotalDays) : 0;
 
     /// <summary>GitHub times and observed ones count; an estimate, such as the status a card had when first seen, does not.</summary>
-    private static DateTimeOffset? KnownStart(FlowPeriod p) => p.StartIsKnown || p.Quality != DataQuality.Estimated ? p.StartedAt : null;
+    internal static DateTimeOffset? KnownStart(FlowPeriod p) => p.StartIsKnown || p.Quality != DataQuality.Estimated ? p.StartedAt : null;
 
     private sealed record MappedPeriod(FlowPeriod Period, Mapping? Mapping);
 
