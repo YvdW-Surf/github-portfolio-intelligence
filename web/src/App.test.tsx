@@ -399,4 +399,5 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
   expect(list.getByRole('link', { name: 'Shipped work' }).getAttribute('href')).toBe('/items/8');
   expect(list.queryByRole('link', { name: 'Slow work' })).toBeNull();
   expect(screen.getByRole('link', { name: /^Planned and delivered 1 of 2/ })).toBeTruthy();
+  expect(screen.queryByText('No sprint is running')).toBeNull();
 });
