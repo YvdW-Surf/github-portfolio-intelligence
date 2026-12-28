@@ -95,7 +95,7 @@ test('a server error shows its reference and can be retried', async () => {
 
 const organisation = { id: 1, login: 'acme', lastSuccessfulSync: '2026-12-01T09:00:00Z', isConnected: true, countsInTotals: true };
 const repository = { id: 1, organisation: 'acme', name: 'api', description: null, url: 'https://github.test/api', isPrivate: false, language: 'C#', role: 'Code', isArchived: false, isEmpty: false, lastCommitAt: '2026-12-01T09:00:00Z',
-  lastHumanCommitAt: null, openIssues: 1, openPullRequests: 0, latestRelease: null, latestReleaseAt: null, latestTag: 'v9', ci: 'Failing', projects: 0, missingSince: null };
+  lastHumanCommitAt: null, openIssues: 1, openPullRequests: 0, latestRelease: null, latestReleaseAt: null, latestTag: 'v9', ci: 'Failing', projects: 0, missingSince: null, topics: [] as string[] };
 
 test('filters come from the address and missing information is named, not left blank', async () => {
   session('Viewer');
@@ -107,7 +107,7 @@ test('filters come from the address and missing information is named, not left b
   expect(row.textContent).toContain('latest tag: v9');
   expect(screen.getByText('1 of 3 repositories')).toBeTruthy();
   await userEvent.selectOptions(screen.getByLabelText('Show'), '');
-  await userEvent.selectOptions(screen.getByLabelText('CI state'), '');
+  await userEvent.click(screen.getByRole('button', { name: 'Remove: CI: Failing' }));
   expect(screen.getByText('3 of 3 repositories')).toBeTruthy();
 });
 
@@ -341,4 +341,23 @@ test('an export holds the rows the filters show, and nothing else', async () => 
   expect(lines[0]).toMatch(/^Organisation,Repository,Role/);
   expect(lines[1]).toMatch(/^acme,api,Code,no,no,,,Failing,/);
   click.mockRestore();
+});
+
+test('the work in progress of a project shows the oldest items of all, and sorts and filters all of them', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/projects'] = { body: [{ id: 4, organisation: 'acme', number: 1, title: 'Roadmap', description: null, url: 'https://github.test/p', isPrivate: false, isClosed: false, updatedAt: '2026-12-01T09:00:00Z',
+    items: 40, archivedItems: 0, withoutStatus: 0, unreadable: 0, statuses: [], repositories: 0, missingSince: null }] };
+  routes['GET /api/relationships'] = { body: [] };
+  routes['GET /api/flow/items'] = { body: Array.from({ length: 40 }, (_, i) => ({ workItemId: i, title: `Item ${i}`, url: null, repository: 'acme/api', status: i === 0 ? 'Review' : 'Doing', category: 'Wip', workType: 'Bug',
+    completedAt: null, cycleDays: null, leadDays: null, ageDays: i, ageIsMinimum: false, isBlocked: false, blockedDays: 0, quality: 'GitHubHistory', completedInBulk: false, unmappedStatuses: [], leftOut: null, labels: [], projects: ['Roadmap'] })) };
+  open('/projects/4');
+  const section = within(await screen.findByRole('region', { name: 'In progress' }));
+  const titles = () => section.getAllByRole('link', { name: /^Item/ }).map((l) => l.textContent);
+  expect(await section.findByText('40 of 40 items')).toBeTruthy();
+  expect(titles()).toHaveLength(15);
+  expect(titles()[0]).toBe('Item 39');
+  await userEvent.click(section.getByRole('button', { name: 'Age' }));
+  expect(titles()[0]).toBe('Item 0');
+  expect(section.getByRole('link', { name: /full list/ }).getAttribute('href')).toBe('/flow/items?metric=InProgress&project=4&sort=-age');
 });

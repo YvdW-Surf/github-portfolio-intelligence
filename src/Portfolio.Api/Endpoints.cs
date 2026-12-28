@@ -19,7 +19,6 @@ public sealed record UpdateUser(Role Role, bool IsActive);
 public sealed record SetAccess(IReadOnlyList<AccessGrant> Access);
 /// <param name="Value">Null restores the inherited value.</param>
 public sealed record SetSetting(string? Value);
-public sealed record AuditView(long Id, string? User, string Action, string Subject, string? OldValue, string? NewValue, DateTimeOffset OccurredAt);
 
 public static class Endpoints
 {
@@ -129,13 +128,9 @@ public static class Endpoints
             users.UpdateAsync(http.User.UserId(), id, body.Role, body.IsActive, ct)).WithName("updateUser");
         admin.MapPut("/users/{id:long}/access", (long id, SetAccess body, HttpContext http, UserService users, CancellationToken ct) =>
             users.SetAccessAsync(http.User.UserId(), id, body.Access, ct)).WithName("setUserAccess");
-        admin.MapGet("/audit", async (long? before, IPortfolioDb db, CancellationToken ct) =>
-            await (from a in db.AuditEntries.AsNoTracking()
-                   where before == null || a.Id < before
-                   join u in db.Users on a.UserId equals (long?)u.Id into matches
-                   from u in matches.DefaultIfEmpty()
-                   orderby a.Id descending
-                   select new AuditView(a.Id, u == null ? null : u.Login, a.Action, a.Subject, a.OldValue, a.NewValue, a.OccurredAt)).Take(50).ToListAsync(ct)).WithName("listAudit");
+        admin.MapGet("/audit", (long? before, long? user, string[]? action, DateTimeOffset? from, DateTimeOffset? until, string? search, AuditQueries audit, CancellationToken ct) =>
+            audit.ListAsync(new(before, user, action ?? [], from, until, search), ct)).WithName("listAudit");
+        admin.MapGet("/audit/actions", () => AuditQueries.Actions).WithName("listAuditActions");
 
         admin.MapGet("/github", (OrganisationService organisations, CancellationToken ct) => organisations.ConnectionAsync(ct)).WithName("getGitHubConnection");
         admin.MapPost("/organisations", async Task<NoContent> (ConnectOrganisation body, HttpContext http, OrganisationService organisations, CancellationToken ct) =>

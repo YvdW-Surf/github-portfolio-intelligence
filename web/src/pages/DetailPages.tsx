@@ -5,8 +5,9 @@ import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { client, unwrap, useProjects, useRelationships, useRepositories } from '../api';
 import { CiLabel, Empty, Loaded, Page, formatDate, number, plural } from '../ui';
-import { CategoryLabel, Figure, days, leftOutLabels, percent, qualityLabels } from './FlowPages';
+import { CategoryLabel, Figure, days, itemColumns, leftOutLabels, percent, qualityLabels } from './FlowPages';
 import { Calculation, useHealth } from './HealthPages';
+import { DataTable, useTableState } from '../table';
 
 const GitHubLink = ({ href }: { href: string }) => (
   <Anchor href={href} target="_blank" rel="noreferrer"><Group gap={4} wrap="nowrap"><IconBrandGithub size={16} aria-hidden />Open on GitHub</Group></Anchor>
@@ -29,6 +30,7 @@ const duration = (from: string | null, until: string | null) => {
 
 export function ProjectPage() {
   const id = Number(useParams().id);
+  const state = useTableState();
   const projects = useProjects();
   const relationships = useRelationships();
   const flow = useQuery({ queryKey: ['data', 'flow', { project: id }], queryFn: () => unwrap(client.GET('/api/flow', { params: { query: { project: id } } })) });
@@ -69,19 +71,14 @@ export function ProjectPage() {
           )}
         </Section>
       </SimpleGrid>
-      <Section id="wip-title" title="In progress, oldest first">
+      <Section id="wip-title" title="In progress">
         <Loaded query={inProgress}>
           {(rows) => rows.length === 0 ? <Text size="sm">Nothing in progress.</Text> : (
-            <Table>
-              <Table.Thead><Table.Tr><Table.Th>Item</Table.Th><Table.Th>Status</Table.Th><Table.Th ta="right">Age</Table.Th></Table.Tr></Table.Thead>
-              <Table.Tbody>{[...rows].sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0)).slice(0, 15).map((i) => (
-                <Table.Tr key={i.workItemId}>
-                  <Table.Td><Anchor component={Link} to={`/items/${i.workItemId}`}>{i.title}</Anchor><Text size="xs" c="dimmed">{i.repository}</Text></Table.Td>
-                  <Table.Td>{i.status}{i.isBlocked && <Badge ml={6} size="sm" color="red" variant="light">Blocked</Badge>}</Table.Td>
-                  <Table.Td ta="right">{i.ageIsMinimum ? 'at least ' : ''}{days(i.ageDays)}</Table.Td>
-                </Table.Tr>
-              ))}</Table.Tbody>
-            </Table>
+            <Stack gap="xs">
+              <DataTable rows={[...rows].sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0))} rowKey={(i) => i.workItemId} state={state} minWidth={480} limit={15} count={{ total: rows.length, one: 'item' }}
+                columns={itemColumns(rows).filter((c) => ['item', 'status', 'age'].includes(c.key))} />
+              <Anchor component={Link} to={`${items('InProgress')}&sort=-age`} size="sm">Open the full list, with search and more columns</Anchor>
+            </Stack>
           )}
         </Loaded>
       </Section>

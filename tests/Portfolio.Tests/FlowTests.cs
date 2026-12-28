@@ -140,6 +140,11 @@ public sealed class FlowTests(PostgresServer postgres) : DiscoveryTest(postgres)
         Assert.Equal((2, 2, 2), (report.Completed, report.CycleCoverage.Used, report.CycleCoverage.Total));
         var items = await Get<List<FlowItemView>>(viewer, $"/api/flow/items?metric=CycleTime&{Period}");
         Assert.DoesNotContain(items, i => i.Title == "Hidden title");
+        // Board names are sent for the search. An item that is also on a hidden board does not give that board away.
+        (await Put(admin, "/api/statuses", new SaveStatuses(null, hidden, [new("to do", StatusCategory.Wip, FlowActivity.Active)]))).EnsureSuccessStatusCode();
+        var both = Assert.Single(await Get<List<FlowItemView>>(admin, "/api/flow/items?metric=InProgress"), i => i.Projects.Contains("Hidden board"));
+        Assert.Contains("Roadmap", both.Projects);
+        Assert.Equal(["Roadmap"], items.Single(i => i.WorkItemId == both.WorkItemId).Projects);
         Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync($"/api/flow?project={hidden}", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync($"/api/statuses?projectId={hidden}", Ct)).StatusCode);
     }

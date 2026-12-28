@@ -13,3 +13,5 @@
 }
 .empty { border: 1px dashed var(--mantine-color-default-border); border-radius: var(--mantine-radius-md); }
 .value { font-family: var(--mantine-font-family-monospace); font-size: var(--mantine-font-size-xs); overflow-wrap: anywhere; }
+.sort { display: inline-flex; align-items: center; gap: 2px; text-align: inherit; }
+.sort:hover { text-decoration: underline; }

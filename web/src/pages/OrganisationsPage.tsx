@@ -1,13 +1,15 @@
-import { Alert, Button, Card, Group, Stack, Switch, Table, Text, Title } from '@mantine/core';
+import { Alert, Button, Card, Group, Stack, Switch, Text, Title } from '@mantine/core';
 import { IconBuilding } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { client, unwrap, useChange, type Organisation } from '../api';
 import { Empty, ErrorMessage, Loaded, Page, formatDate } from '../ui';
+import { DataTable, moment, useTableState } from '../table';
 
 const refresh = ['all-organisations', 'organisations', 'github', 'data'];
 
 export function OrganisationsPage() {
+  const state = useTableState();
   const query = useQuery({ queryKey: ['all-organisations'], queryFn: () => unwrap(client.GET('/api/admin/organisations')) });
   const update = useChange(({ id, isConnected, countsInTotals }: Pick<Organisation, 'id' | 'isConnected' | 'countsInTotals'>) =>
     unwrap(client.PUT('/api/admin/organisations/{id}', { params: { path: { id } }, body: { isConnected, countsInTotals } })), ...refresh);
@@ -18,21 +20,12 @@ export function OrganisationsPage() {
       <Loaded query={query}>
         {(list) => list.length === 0
           ? <Empty icon={IconBuilding} title="No organisations connected yet">Connect one above. Then give people access to it on the <Link to="/admin/users">Users</Link> page, including yourself.</Empty>
-          : <Table.ScrollContainer minWidth={560}>
-              <Table>
-                <Table.Thead><Table.Tr><Table.Th>Organisation</Table.Th><Table.Th>Last complete synchronisation</Table.Th><Table.Th>Connected</Table.Th><Table.Th>Counts in portfolio totals</Table.Th></Table.Tr></Table.Thead>
-                <Table.Tbody>
-                  {list.map((o) => (
-                    <Table.Tr key={o.id}>
-                      <Table.Td>{o.login}</Table.Td>
-                      <Table.Td>{o.lastSuccessfulSync ? formatDate(o.lastSuccessfulSync, true) : 'Never'}</Table.Td>
-                      <Table.Td><Switch aria-label={`${o.login} is connected`} checked={o.isConnected} disabled={update.isPending} onChange={(e) => update.mutate({ ...o, isConnected: e.currentTarget.checked })} /></Table.Td>
-                      <Table.Td><Switch aria-label={`${o.login} counts in totals`} checked={o.countsInTotals} disabled={update.isPending} onChange={(e) => update.mutate({ ...o, countsInTotals: e.currentTarget.checked })} /></Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>}
+          : <DataTable rows={list} rowKey={(o) => o.id} state={state} minWidth={640} columns={[
+              { key: 'organisation', label: 'Organisation', sort: (o) => o.login, cell: (o) => o.login },
+              { key: 'sync', label: 'Last complete synchronisation', sort: (o) => moment(o.lastSuccessfulSync), cell: (o) => (o.lastSuccessfulSync ? formatDate(o.lastSuccessfulSync, true) : 'Never') },
+              { key: 'connected', label: 'Connected', sort: (o) => (o.isConnected ? 0 : 1), cell: (o) => <Switch aria-label={`${o.login} is connected`} checked={o.isConnected} disabled={update.isPending} onChange={(e) => update.mutate({ ...o, isConnected: e.currentTarget.checked })} /> },
+              { key: 'counts', label: 'Counts in portfolio totals', sort: (o) => (o.countsInTotals ? 0 : 1), cell: (o) => <Switch aria-label={`${o.login} counts in totals`} checked={o.countsInTotals} disabled={update.isPending} onChange={(e) => update.mutate({ ...o, countsInTotals: e.currentTarget.checked })} /> },
+            ]} />}
       </Loaded>
     </Page>
   );

@@ -57,7 +57,7 @@ On every page: filters, data freshness, Sync Now (for Editors) and theme.
 
 **Arrange** moves widgets up or down and hides them. The layout is personal; "Restore the standard layout" removes it. Widgets move with buttons rather than by dragging, so it also works with a keyboard.
 
-**Views** save the current page with its filters under a name, at most 50 per person. The menu is on the Portfolio, Flow analytics, Projects, Repositories and Relationships pages.
+**Views** save the current page with its filters under a name, at most 50 per person. The menu is on the Portfolio, Flow analytics, Projects, Repositories and Relationships pages and on the item lists.
 
 **Detail pages** open from the lists:
 
@@ -88,7 +88,8 @@ The figures above are examples. The effect is calculated before saving. Statuses
 ## 4. Patterns used everywhere
 
 - **Every figure opens the list of items behind it,** with the same filters. The list also shows the items left out and why.
-- **Filters are part of the page address,** so a view can be shared. The receiver sees only what they are allowed to see.
+- **Every list sorts and filters per column,** by several columns at once. Search covers all details of all items. Clicking a name sorts; filtering has its own icon, so both work with a keyboard and on a phone.
+- **Filters and sorting are part of the page address,** so a view can be shared. The receiver sees only what they are allowed to see.
 - **Coverage sits next to the figure,** for example "9.2 days, from 62% of items".
 - **Status is never shown by colour alone.** An icon and a word go with it.
 - **States:** loading placeholders, an empty state that says what to do next, and errors with a retry button.
