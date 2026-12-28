@@ -577,6 +577,8 @@ export interface components {
             login: string;
             role: components["schemas"]["Role"];
         };
+        /** @enum {unknown} */
+        AttentionReason: "Blocked" | "PastTarget" | "Stalled";
         AuditAction: {
             key: string;
             label: string;
@@ -610,6 +612,14 @@ export interface components {
         };
         /** @enum {unknown} */
         CiState: "NoWorkflow" | "NoRuns" | "Passing" | "Cancelled" | "Unknown" | "InProgress" | "Failing";
+        ColumnTime: {
+            name: string;
+            stage: components["schemas"]["SprintStage"];
+            /** Format: int32 */
+            now: number;
+            recent: components["schemas"]["Statistics"];
+            sprints: components["schemas"]["Statistics"][];
+        };
         ConnectOrganisation: {
             gitHubId: string;
         };
@@ -1140,6 +1150,13 @@ export interface components {
             skippedDevelopment: boolean;
             skippedDelivery: boolean;
             labels: string[];
+            /** Format: double */
+            movedDays: null | number;
+            movedIsMinimum: boolean;
+            /** Format: date-time */
+            lastActivityAt: null | string;
+            attention: components["schemas"]["AttentionReason"][];
+            columnDays: (null | number)[];
         };
         SprintPeriod: {
             /** Format: int64 */
@@ -1170,6 +1187,9 @@ export interface components {
             /** Format: int32 */
             leftOut: number;
             report: components["schemas"]["SprintReport"];
+            columns: components["schemas"]["ColumnTime"][];
+            /** Format: int32 */
+            stalledDays: number;
             items: components["schemas"]["SprintItemView"][];
         };
         /** @enum {unknown} */

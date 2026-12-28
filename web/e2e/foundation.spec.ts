@@ -169,8 +169,9 @@ test('the sprint report follows the iterations of the board', async ({ browser }
   await admin.getByLabel('Sprint', { exact: true }).selectOption('Sprint 1');
   await expect(admin).toHaveURL(/sprint=\d{4}-\d\d-\d\d/);
   await expect(admin.getByText('No column on this board counts as delivered')).toBeVisible();
+  // The menu slides away after the change of size. Until then the page can be too wide, with the wider fonts of some systems.
   await admin.setViewportSize({ width: 375, height: 750 });
-  expect(await admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect.poll(() => admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test('settings are saved, checked and recorded', async ({ browser }) => {

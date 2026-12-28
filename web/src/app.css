@@ -12,6 +12,7 @@
   --chart-wip: #4a90d9; --chart-delivered: #c96a1a; --chart-done: #4caf6a;
 }
 .empty { border: 1px dashed var(--mantine-color-default-border); border-radius: var(--mantine-radius-md); }
+.bar { height: 10px; border-radius: 0 3px 3px 0; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
 .value { font-family: var(--mantine-font-family-monospace); font-size: var(--mantine-font-size-xs); overflow-wrap: anywhere; }
 .sort { display: inline-flex; align-items: center; gap: 2px; text-align: inherit; }

@@ -3,10 +3,10 @@ import { IconRun } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { client, unwrap, useProjects, type SprintFigures, type SprintItem, type SprintReport } from '../api';
+import { client, unwrap, useProjects, type AttentionReason, type SprintFigures, type SprintItem, type SprintReport } from '../api';
 import { DotChart, GroupedBars, StackedArea, type Dot } from '../charts';
 import { ExportButton, isoDate } from '../csv';
-import { DataTable, moment, path, useTableState, type Column } from '../table';
+import { DataTable, moment, path, scoped, useTableState, type Column } from '../table';
 import { Empty, Loaded, Page, formatDate, number, plural } from '../ui';
 import { ViewsMenu } from '../views';
 import { Figure, days, percent } from './FlowPages';
@@ -89,6 +89,7 @@ function Report({ view, state }: { view: SprintReport; state: State }) {
       </Text>
       {statuses('Delivered').length === 0 && <Alert color="yellow">No column on this board counts as delivered, so delivery and both lead times stay empty. <Anchor component={Link} to={`/configuration?level=project:${view.projectId}`}>Set the statuses</Anchor></Alert>}
       {!sprints.at(-1)!.isRunning && <Alert color="yellow" title="No sprint is running">The latest iteration ended on {formatDate(sprints.at(-1)!.period.lastDay)}. Moves after that day are in no sprint, until the board gets a new iteration on GitHub. The charts of open work, the SLE and the forecast are up to date.</Alert>}
+      <Attention view={view} state={scoped(state, 'now-')} />
       <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
         {count('started')}
         {count('inProgress', <>{plural(s.inProgress.length - s.carriedOver.length, 'item')} started this sprint, {number(s.carriedOver.length)} carried over</>)}
@@ -120,6 +121,9 @@ function Report({ view, state }: { view: SprintReport; state: State }) {
         </Group>
         <ItemTable key={`${show}-${index}`} rows={s[show].map((i) => items.get(i)).filter((i) => i !== undefined)} state={state} name={`sprint-${show.toLowerCase()}`} />
       </Card>
+
+      <ColumnTimes view={view} index={index} name={title(s)} />
+      <Slowest view={view} sprint={s} items={items} />
 
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         <Aging view={view} stage="Development" title="Work item age" color={development} target={sle.days} median={sle.median} hint="Everything in development now, by days since it started. Dots above the SLE line take longer than 85% of past items." />
@@ -168,6 +172,89 @@ function ItemTable({ rows, state, name }: { rows: SprintItem[]; state: State; na
       search={(i) => [i.title, i.repository, path(i.url), ...i.labels]}
       exported={{ name, columns: [['Item', (i) => i.title], ['Repository', (i) => i.repository], ['Status now', (i) => i.status], ['Type', (i) => i.workType], ['Started', (i) => isoDate(i.startedAt)], ['Delivered', (i) => isoDate(i.deliveredAt)],
         ['Done', (i) => isoDate(i.doneAt)], ['Development days', (i) => i.developmentDays], ['Release days', (i) => i.releaseDays], ['Age days', (i) => i.ageDays], ['Age is a minimum', (i) => i.ageIsMinimum], ['Sprints in development', (i) => i.sprints], ['Labels', (i) => i.labels.join('; ')], ['Address', (i) => i.url]] }} />
+  );
+}
+
+const reasons = (view: SprintReport): Record<AttentionReason, string> => ({
+  Blocked: 'Blocked', PastTarget: `Past the SLE of ${plural(view.report.developmentTarget.days ?? 0, 'day')}`, Stalled: `No move for ${plural(view.stalledDays, 'day')} or more`,
+});
+
+/** Always about today, whichever sprint is chosen. Items with the most reasons come first, then the oldest. */
+function Attention({ view, state }: { view: SprintReport; state: State }) {
+  const labels = reasons(view);
+  const rows = view.items.filter((i) => i.attention.length > 0).sort((a, b) => b.attention.length - a.attention.length || (b.ageDays ?? 0) - (a.ageDays ?? 0));
+  const open = new Set([...rows, ...view.items.filter((i) => i.stage === 'Development' && i.ageDays !== null)].map((i) => i.workItemId)).size;
+  const moved = (i: SprintItem) => (i.movedDays === null ? '–' : `${i.movedIsMinimum ? 'at least ' : ''}${days(i.movedDays)}`);
+  const columns: Column<SprintItem>[] = [
+    { key: 'item', label: 'Item', sort: (i) => i.title, filter: { type: 'text', text: (i) => [i.title, i.repository] }, cell: (i) => <><Anchor component={Link} to={`/items/${i.workItemId}`}>{i.title}</Anchor><Text size="xs" c="dimmed">{i.repository}</Text></> },
+    { key: 'why', label: 'Why', sort: (i) => i.attention.length, filter: { type: 'choice', values: (i) => i.attention, options: Object.entries(labels).map(([value, label]) => ({ value, label })) }, cell: (i) => i.attention.map((a) => <Text key={a} size="sm" style={{ whiteSpace: 'nowrap' }}>{labels[a]}</Text>) },
+    { key: 'status', label: 'Status now', sort: (i) => i.status, filter: { type: 'choice', values: (i) => (i.status ? [i.status] : []), options: options(rows.map((i) => i.status ?? '').filter(Boolean)) }, cell: (i) => i.status ?? '–' },
+    { key: 'age', label: 'Age', right: true, sort: (i) => i.ageDays, filter: { type: 'number', value: (i) => i.ageDays }, cell: age },
+    { key: 'moved', label: 'Since last move', right: true, sort: (i) => i.movedDays, filter: { type: 'number', value: (i) => i.movedDays }, cell: moved },
+    { key: 'activity', label: 'Last activity on GitHub', sort: (i) => moment(i.lastActivityAt), filter: { type: 'date', value: (i) => i.lastActivityAt }, cell: (i) => (i.lastActivityAt ? formatDate(i.lastActivityAt) : '–') },
+  ];
+  return (
+    <Card withBorder component="section" aria-labelledby="attention-title">
+      <Title order={2} size="h4" id="attention-title">Needs attention today</Title>
+      {rows.length === 0 ? <Text size="sm">Nothing now: no open item is blocked, stalled or older than the SLE.</Text> : <>
+        <Text size="sm" c="dimmed" mb="xs">{number(rows.length)} of {plural(open, 'open item')}, whichever sprint is chosen. An item can be active on GitHub without moving on the board; the last column shows that.</Text>
+        <DataTable columns={columns} rows={rows} rowKey={(i) => i.workItemId} state={state} minWidth={1000} limit={5} count={{ total: rows.length, one: 'item' }}
+          exported={{ name: 'sprint-attention', columns: [['Item', (i) => i.title], ['Repository', (i) => i.repository], ['Why', (i) => i.attention.map((a) => labels[a]).join('; ')], ['Status now', (i) => i.status], ['Age days', (i) => i.ageDays], ['Age is a minimum', (i) => i.ageIsMinimum],
+            ['Days since last move', (i) => i.movedDays], ['Last activity', (i) => isoDate(i.lastActivityAt)], ['Address', (i) => i.url]] }} />
+      </>}
+    </Card>
+  );
+}
+
+function ColumnTimes({ view, index, name }: { view: SprintReport; index: number; name: string }) {
+  // One scale for all bars. The bar repeats the median beside it, so it needs no text of its own.
+  const most = Math.max(1, ...view.columns.map((c) => c.recent.median ?? 0));
+  const color = { Backlog: 'var(--flow-todo)', Development: development, Delivered: delivered, Done: done };
+  const cell = (value: number | null, count: number) => (count === 0 ? '–' : value === null ? <Text span size="sm" c="dimmed">too few</Text> : days(value));
+  return (
+    <Card withBorder component="section" aria-labelledby="columns-title">
+      <Title order={2} size="h4" id="columns-title">Time per column</Title>
+      <Text size="sm" c="dimmed" mb="xs">Where work spends its time. An item counts when it leaves a column, with all its visits together. A median needs 5 items, the 85% value 20.</Text>
+      <Table.ScrollContainer minWidth={900}>
+        <Table verticalSpacing={6}>
+          <Table.Thead>
+            <Table.Tr><Table.Th rowSpan={2}>Column</Table.Th><Table.Th rowSpan={2} ta="right">Items now</Table.Th><Table.Th colSpan={4}>Last six months</Table.Th><Table.Th colSpan={2} ta="right">{name}</Table.Th></Table.Tr>
+            <Table.Tr><Table.Th aria-hidden w="22%" /><Table.Th ta="right">Median</Table.Th><Table.Th ta="right">85% within</Table.Th><Table.Th ta="right">Items</Table.Th><Table.Th ta="right">Median</Table.Th><Table.Th ta="right">Items</Table.Th></Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>{view.columns.map((c) => { const now = c.sprints[index]!; return (
+            <Table.Tr key={c.name}>
+              <Table.Td>{c.name}<Text size="xs" c="dimmed">{stageLabels[c.stage]}</Text></Table.Td>
+              <Table.Td ta="right">{number(c.now)}</Table.Td>
+              <Table.Td aria-hidden><div className="bar" style={{ width: `${((c.recent.median ?? 0) / most) * 100}%`, background: color[c.stage] }} /></Table.Td>
+              <Table.Td ta="right">{cell(c.recent.median, c.recent.count)}</Table.Td><Table.Td ta="right">{cell(c.recent.p85, c.recent.count)}</Table.Td><Table.Td ta="right">{number(c.recent.count)}</Table.Td>
+              <Table.Td ta="right">{cell(now.median, now.count)}</Table.Td><Table.Td ta="right">{number(now.count)}</Table.Td>
+            </Table.Tr>
+          ); })}</Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+    </Card>
+  );
+}
+
+/** Where the slowest items of a sprint spent their development time. */
+function Slowest({ view, sprint, items }: { view: SprintReport; sprint: SprintFigures; items: Map<number, SprintItem> }) {
+  const rows = sprint.delivered.map((i) => items.get(i)).filter((i) => i !== undefined && i.developmentDays !== null).sort((a, b) => b!.developmentDays! - a!.developmentDays!).slice(0, 5) as SprintItem[];
+  const columns = view.statuses.map((s, n) => ({ ...s, n })).filter((s) => s.stage === 'Development');
+  return (
+    <Card withBorder component="section" aria-labelledby="slowest-title">
+      <Title order={2} size="h4" id="slowest-title">Slowest deliveries: {title(sprint)}</Title>
+      {rows.length === 0 ? <Text size="sm">No item with a known development time was delivered in this sprint.</Text> : <>
+        <Text size="sm" c="dimmed" mb="xs">The five that took longest from started to delivered, and where that time went. Worth a look in the retrospective.</Text>
+        <Table.ScrollContainer minWidth={700}><Table verticalSpacing={6}>
+          <Table.Thead><Table.Tr><Table.Th>Item</Table.Th><Table.Th ta="right">Development</Table.Th>{columns.map((c) => <Table.Th key={c.n} ta="right">{c.name}</Table.Th>)}<Table.Th ta="right">Other columns</Table.Th></Table.Tr></Table.Thead>
+          <Table.Tbody>{rows.map((i) => { const rest = i.developmentDays! - columns.reduce((sum, c) => sum + (i.columnDays[c.n] ?? 0), 0); return (
+            <Table.Tr key={i.workItemId}><Table.Td><Anchor component={Link} to={`/items/${i.workItemId}`}>{i.title}</Anchor><Text size="xs" c="dimmed">{i.repository}</Text></Table.Td><Table.Td ta="right">{days(i.developmentDays)}</Table.Td>
+              {columns.map((c) => <Table.Td key={c.n} ta="right">{days(i.columnDays[c.n] ?? null)}</Table.Td>)}<Table.Td ta="right">{rest < 0.05 ? '–' : days(rest)}</Table.Td></Table.Tr>
+          ); })}</Table.Tbody>
+        </Table></Table.ScrollContainer>
+        <Text size="xs" c="dimmed">Other columns: back in the backlog, delivered and returned, or in a column that is no longer on the board.</Text>
+      </>}
+    </Card>
   );
 }
 

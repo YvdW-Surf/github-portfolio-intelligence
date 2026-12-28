@@ -30,6 +30,20 @@ export function useTableState() {
 }
 export type TableState = ReturnType<typeof useTableState>;
 
+/** For a second table on a page: its choices are in the address too, each name with a prefix, so that the two do not mix. */
+export function scoped(state: TableState, prefix: string): TableState {
+  const inner = (params: URLSearchParams) => new URLSearchParams([...params].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v]));
+  return {
+    params: inner(state.params),
+    change: (edit) => state.change((p) => {
+      const next = inner(p);
+      edit(next);
+      for (const key of new Set(p.keys())) if (key.startsWith(prefix)) p.delete(key);
+      for (const [key, value] of next) p.append(prefix + key, value);
+    }),
+  };
+}
+
 /** sort=-issues,repository: open issues from high to low, then by name. Unknown and repeated columns are ignored. */
 export function readSort(params: URLSearchParams, keys: string[]): Sort[] {
   const seen = new Set<string>();

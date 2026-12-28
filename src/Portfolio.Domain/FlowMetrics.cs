@@ -7,7 +7,7 @@ public sealed record FlowPeriod(string? Status, DateTimeOffset? StartedAt, DateT
 public sealed record FlowCard(long CardId, long ProjectId, long OrganisationId, bool IsOpen, IReadOnlyList<FlowPeriod> Periods);
 
 public sealed record FlowIssue(long WorkItemId, string Title, string? Url, string? Repository, DateTimeOffset CreatedAt, bool CreatedAtUnreliable,
-    WorkItemState State, DateTimeOffset? ClosedAt, string? CloseReason, string? IssueType, IReadOnlyList<string> Labels, IReadOnlyList<FlowCard> Cards);
+    WorkItemState State, DateTimeOffset? ClosedAt, string? CloseReason, string? IssueType, IReadOnlyList<string> Labels, IReadOnlyList<FlowCard> Cards, DateTimeOffset? UpdatedAt = null);
 
 public enum LeftOut
 {
@@ -25,7 +25,7 @@ public enum LeftOut
     SeveralBoards,
 }
 
-public sealed record FlowOptions(DateTimeOffset Now, TimeZoneInfo Zone, DateTimeOffset From, DateTimeOffset To, bool ExcludeClosedAsNotPlanned = true, int BulkSize = 10)
+public sealed record FlowOptions(DateTimeOffset Now, TimeZoneInfo Zone, DateTimeOffset From, DateTimeOffset To, bool ExcludeClosedAsNotPlanned = true, int BulkSize = 10, int StalledDays = 7)
 {
     public static readonly TimeSpan BulkWindow = TimeSpan.FromMinutes(10);
 }

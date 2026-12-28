@@ -1361,6 +1361,13 @@
           }
         }
       },
+      "AttentionReason": {
+        "enum": [
+          "Blocked",
+          "PastTarget",
+          "Stalled"
+        ]
+      },
       "AuditAction": {
         "required": [
           "key",
@@ -1490,6 +1497,37 @@
           "InProgress",
           "Failing"
         ]
+      },
+      "ColumnTime": {
+        "required": [
+          "name",
+          "stage",
+          "now",
+          "recent",
+          "sprints"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/SprintStage"
+          },
+          "now": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recent": {
+            "$ref": "#/components/schemas/Statistics"
+          },
+          "sprints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Statistics"
+            }
+          }
+        }
       },
       "ConnectOrganisation": {
         "required": [
@@ -3458,7 +3496,12 @@
           "sprints",
           "skippedDevelopment",
           "skippedDelivery",
-          "labels"
+          "labels",
+          "movedDays",
+          "movedIsMinimum",
+          "lastActivityAt",
+          "attention",
+          "columnDays"
         ],
         "type": "object",
         "properties": {
@@ -3553,6 +3596,39 @@
             "items": {
               "type": "string"
             }
+          },
+          "movedDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "movedIsMinimum": {
+            "type": "boolean"
+          },
+          "lastActivityAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "attention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionReason"
+            }
+          },
+          "columnDays": {
+            "type": "array",
+            "items": {
+              "type": [
+                "null",
+                "number"
+              ],
+              "format": "double"
+            }
           }
         }
       },
@@ -3643,6 +3719,8 @@
           "statuses",
           "leftOut",
           "report",
+          "columns",
+          "stalledDays",
           "items"
         ],
         "type": "object",
@@ -3669,6 +3747,16 @@
           },
           "report": {
             "$ref": "#/components/schemas/SprintReport"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnTime"
+            }
+          },
+          "stalledDays": {
+            "type": "integer",
+            "format": "int32"
           },
           "items": {
             "type": "array",

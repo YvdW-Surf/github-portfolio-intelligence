@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Portfolio.Api;
 using Portfolio.Application;
 using Portfolio.Domain;
 using static Portfolio.Tests.FakePortfolio;
@@ -36,6 +37,20 @@ public sealed class SprintTests(PostgresServer postgres) : DiscoveryTest(postgre
         var item = report.Items.Single(i => i.DevelopmentDays is not null);
         Assert.Equal((6.0, SprintStage.Delivered), (item.DevelopmentDays!.Value, item.Stage));
         Assert.Equal((new[] { item.WorkItemId }, 1, 1), (first.Delivered.ToArray(), first.Started.Count, first.PlannedDelivered.Count), EqualityComparer<(long[], int, int)>.Create((a, b) => a.Item1.SequenceEqual(b.Item1) && a.Item2 == b.Item2 && a.Item3 == b.Item3));
+
+        Assert.Equal(["To do", "In progress", "Delivered"], report.Columns.Select(c => c.Name));
+        Assert.All(report.Columns, c => Assert.Equal(2, c.Sprints.Count));
+        Assert.Equal(6.0, item.ColumnDays[1]);
+        Assert.NotNull(item.LastActivityAt);
+        Assert.Empty(item.Attention);
+
+        // A label that means blocked puts the item on the list for today, and the number of days follows the setting.
+        Assert.Equal(7, report.StalledDays);
+        (await Put(admin, $"/api/settings/{SettingCatalogue.StalledDays}", new SetSetting("3"))).EnsureSuccessStatusCode();
+        await Db(async d => { d.ClassificationRules.Add(new ClassificationRule { Purpose = RulePurpose.Blocked, MatchOn = RuleMatch.Label, MatchValue = "Imported", Result = "", ProjectId = roadmap.Id }); return await d.SaveChangesAsync(Ct); });
+        report = await Get<SprintReportView>(admin, $"/api/sprints?project={roadmap.Id}");
+        Assert.Equal(3, report.StalledDays);
+        Assert.Equal([AttentionReason.Blocked], report.Items.Single(i => i.WorkItemId == item.WorkItemId).Attention);
 
         // A board without used iterations gets fixed periods, and a board a user may not see gets nothing.
         var fixedPeriods = await Get<SprintReportView>(admin, $"/api/sprints?project={hidden.Id}");

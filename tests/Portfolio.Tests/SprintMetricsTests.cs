@@ -161,4 +161,50 @@ public class SprintMetricsTests
         Assert.Equal((1, 1, 0), (flow[^3].Development, flow[^3].Delivered, flow[^3].Done));
         Assert.Equal((1, 0, 1), (flow[^1].Development, flow[^1].Delivered, flow[^1].Done));
     }
+
+    private static SprintItem Blocked(SprintItem item) => item with { IsBlocked = true };
+
+    [Fact]
+    public void Open_work_needs_attention_when_it_is_blocked_past_the_target_or_does_not_move()
+    {
+        // Now is day 20.
+        IReadOnlyList<AttentionReason> Why(SprintItem item) => SprintMetrics.Attention(item, 9, 7, Now);
+        Assert.Empty(Why(Item(1, ("In progress", 14))!));
+        Assert.Equal([AttentionReason.Stalled], Why(Item(1, ("In progress", 13))!));
+        Assert.Equal([AttentionReason.PastTarget], Why(Item(1, ("In progress", 2), ("Backlog", 3), ("In progress", 15))!));
+        Assert.Equal([AttentionReason.Blocked, AttentionReason.PastTarget, AttentionReason.Stalled], Why(Blocked(Item(1, ("In progress", 2))!)));
+        // Without an SLE, only the other reasons remain. A start that is not known counts from the first sighting.
+        Assert.Equal([AttentionReason.Stalled], SprintMetrics.Attention(Item(1, null, true, ("In progress", 2))!, null, 7, Now));
+        // Waiting for a release is not listed, unless it is blocked. Closed, done and not started items are never listed.
+        Assert.Empty(Why(Item(1, ("In progress", 0), ("Delivered", 1))!));
+        Assert.Equal([AttentionReason.Blocked], Why(Blocked(Item(1, ("In progress", 0), ("Delivered", 1))!)));
+        Assert.Empty(Why(Blocked(Item(1, 12, false, ("In progress", 2))!)));
+        Assert.Empty(Why(Blocked(Item(1, ("In progress", 0), ("Done", 1))!)));
+        Assert.Empty(Why(Blocked(Item(1, ("Backlog", 0))!)));
+        var archived = Item(1, ("In progress", 2))!;
+        Assert.Empty(Why(archived with { Issue = archived.Issue with { Cards = [archived.Issue.Cards[0] with { IsOpen = false }] } }));
+    }
+
+    [Fact]
+    public void Time_per_column_adds_all_visits_and_counts_when_the_item_leaves()
+    {
+        SprintItem[] items =
+        [
+            .. Enumerable.Range(1, 5).Select(n => Item(n, ("In progress", 0), ("Delivered", n), ("Done", 18))!),    // 1 to 5 days, left in sprint 1.
+            Item(6, ("In progress", 0), ("Backlog", 2), ("In progress", 4), ("Delivered", 16))!,                    // 2 + 12 days, left in sprint 2.
+            Item(7, ("In progress", 1))!,                                                                           // Still there.
+            Item(8, null, true, ("In progress", 1), ("Delivered", 3))!,                                             // The start is not known.
+        ];
+        var times = SprintMetrics.Columns(items, [("In Progress", SprintStage.Development), ("Delivered", SprintStage.Delivered)], [One, Two], Now);
+        Assert.Equal((1, 6, 3.5), (times[0].Now, times[0].Recent.Count, times[0].Recent.Median!.Value));
+        Assert.Equal((5, 3.0), (times[0].Sprints[0].Count, times[0].Sprints[0].Median!.Value));
+        Assert.Equal((1, null), (times[0].Sprints[1].Count, times[0].Sprints[1].Median));
+        Assert.Equal((2, 0, 5), (times[1].Now, times[1].Sprints[0].Count, times[1].Sprints[1].Count));
+        // Delivered and closed on GitHub still waits for its release; closed while in progress does not count as work.
+        Assert.Equal(1, SprintMetrics.Columns([Item(1, 5, false, ("In progress", 1), ("Delivered", 4))!], [("Delivered", SprintStage.Delivered)], [], Now)[0].Now);
+        Assert.Equal(0, SprintMetrics.Columns([Item(1, 5, false, ("In progress", 1))!], [("In progress", SprintStage.Development)], [], Now)[0].Now);
+        Assert.Equal(14.0, items[5].DaysIn("in progress", Now));
+        Assert.Null(items[5].DaysIn("in review", Now));
+        Assert.Null(items[7].DaysIn("in progress", Now));
+    }
 }
