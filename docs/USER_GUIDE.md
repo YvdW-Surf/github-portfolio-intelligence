@@ -32,10 +32,15 @@ Every figure and every count is a link. It opens the items behind it, with the s
 
 ## Filters, views and exports
 
-- Filters are part of the page address. Copy the address to share what you see; the receiver sees only what they may see.
+- **Search** looks through everything known about every item, also what no column shows: descriptions, topics, labels, board names, tags. Several words must all match, in any order.
+- **Sort** by clicking a column name: ascending, descending, then the standard order again. Hold Shift and click to sort by a second or third column. Without a keyboard, use the icon beside the name and "Then sort by this". Empty values always come last.
+- **Filter a column** with the icon beside its name. All filters and the search work together, on all items and not only on the rows on screen. The labels above the table show what is active; click one to remove it.
+- CI sorts from the worst state to the best.
+- The **audit log** has its own filters. They search the whole log, also the part that is not shown yet.
+- Filters and sorting are part of the page address. Copy the address to share what you see; the receiver sees only what they may see.
 - **Views** saves the page with its filters under a name. Your views are yours alone.
 - **Arrange** on the Portfolio page moves or hides widgets, for you only.
-- **Export CSV** on Projects, Repositories, Relationships and the item lists downloads the rows the page shows, with its filters. Dates are written as `2026-12-21` and decimals with a point. In Excel, open the file through **Data > From Text/CSV** if everything lands in one column.
+- **Export CSV** on Projects, Repositories, Relationships and the item lists downloads all rows that match, with the filters and the order of the page. Dates are written as `2026-12-21` and decimals with a point. In Excel, open the file through **Data > From Text/CSV** if everything lands in one column.
 
 ## For editors: give statuses their meaning
 

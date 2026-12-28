@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/audit/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/github": {
         parameters: {
             query?: never;
@@ -544,6 +560,10 @@ export interface components {
         AddUser: {
             login: string;
             role: components["schemas"]["Role"];
+        };
+        AuditAction: {
+            key: string;
+            label: string;
         };
         AuditView: {
             /** Format: int64 */
@@ -619,6 +639,8 @@ export interface components {
             completedInBulk: boolean;
             unmappedStatuses: string[];
             leftOut: null | components["schemas"]["LeftOut"];
+            labels: string[];
+            projects: string[];
         };
         /** @enum {unknown} */
         FlowMetric: "Completed" | "CycleTime" | "LeadTime" | "InProgress" | "Blocked" | "Unmapped" | "Excluded" | "FlowEfficiency" | "Ageing";
@@ -952,6 +974,7 @@ export interface components {
             projects: number;
             /** Format: date-time */
             missingSince: null | string;
+            topics: string[];
         };
         /** @enum {unknown} */
         Role: "Viewer" | "Editor" | "Administrator";
@@ -2040,6 +2063,11 @@ export interface operations {
         parameters: {
             query?: {
                 before?: number;
+                user?: number;
+                action?: string[];
+                from?: string;
+                until?: string;
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -2054,6 +2082,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditView"][];
+                };
+            };
+        };
+    };
+    listAuditActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditAction"][];
                 };
             };
         };

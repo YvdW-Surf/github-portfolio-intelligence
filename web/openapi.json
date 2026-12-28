@@ -1159,6 +1159,47 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1170,6 +1211,29 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/AuditView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/audit/actions": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listAuditActions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditAction"
                   }
                 }
               }
@@ -1263,6 +1327,21 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "AuditAction": {
+        "required": [
+          "key",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -1468,7 +1547,9 @@
           "quality",
           "completedInBulk",
           "unmappedStatuses",
-          "leftOut"
+          "leftOut",
+          "labels",
+          "projects"
         ],
         "type": "object",
         "properties": {
@@ -1569,6 +1650,18 @@
                 "$ref": "#/components/schemas/LeftOut"
               }
             ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -2686,7 +2779,8 @@
           "latestTag",
           "ci",
           "projects",
-          "missingSince"
+          "missingSince",
+          "topics"
         ],
         "type": "object",
         "properties": {
@@ -2788,6 +2882,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

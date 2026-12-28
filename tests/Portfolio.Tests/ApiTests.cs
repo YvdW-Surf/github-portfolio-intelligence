@@ -250,6 +250,32 @@ public sealed class SettingTests(PostgresServer postgres) : ApiTest(postgres)
     }
 
     [Fact]
+    public async Task Audit_filters_search_the_whole_log_and_work_together()
+    {
+        var admin = await app.AdministratorAsync();
+        // The change to find is older than the first page.
+        (await Put(admin, $"/api/settings/{SettingCatalogue.StaleCriticalMonths}", new SetSetting("11"))).EnsureSuccessStatusCode();
+        for (var i = 0; i < AuditQueries.PageSize + 5; i++)
+            (await Put(admin, $"/api/settings/{SettingCatalogue.StaleWarningMonths}", new SetSetting((i % 2 + 3).ToString()))).EnsureSuccessStatusCode();
+        Task<List<AuditView>> Find(string query) => Get<List<AuditView>>(admin, $"/api/admin/audit?{query}");
+
+        Assert.DoesNotContain(await Find(""), a => a.Subject == SettingCatalogue.StaleCriticalMonths);
+        // The label on the page, the subject and the new value: every word must match, in any part of the entry.
+        var found = Assert.Single(await Find($"search=setting%20CHANGED%20{SettingCatalogue.StaleCriticalMonths}%2011"));
+        Assert.Equal("\"11\"", found.NewValue);
+        Assert.Empty(await Find($"search={SettingCatalogue.StaleCriticalMonths}&action=user.add"));
+        Assert.All(await Find("user=0"), a => Assert.Null(a.User));
+        Assert.Contains(await Find("user=0&action=user.bootstrap&action=user.add"), a => a.Action == "user.bootstrap");
+        Assert.Empty(await Find($"until={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-1).ToString("O"))}"));
+        Assert.Single(await Find($"search={SettingCatalogue.StaleCriticalMonths}&from={Uri.EscapeDataString(DateTimeOffset.Now.AddHours(-1).ToOffset(TimeSpan.FromHours(2)).ToString("O"))}"));
+
+        // The next page continues under the same filters.
+        var first = await Find("action=setting.update");
+        var next = await Find($"action=setting.update&before={first[^1].Id}");
+        Assert.Equal((AuditQueries.PageSize, 6), (first.Count, next.Count));
+    }
+
+    [Fact]
     public async Task Conflicting_thresholds_are_refused_and_nothing_is_saved()
     {
         var admin = await app.AdministratorAsync();

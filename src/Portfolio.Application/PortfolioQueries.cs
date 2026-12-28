@@ -5,7 +5,7 @@ namespace Portfolio.Application;
 
 /// <param name="Ci">Null for archived repositories: their runs are not read.</param>
 public sealed record RepositoryView(long Id, string Organisation, string Name, string? Description, string Url, bool IsPrivate, string? Language, RepositoryRole Role, bool IsArchived, bool IsEmpty,
-    DateTimeOffset? LastCommitAt, DateTimeOffset? LastHumanCommitAt, int OpenIssues, int OpenPullRequests, string? LatestRelease, DateTimeOffset? LatestReleaseAt, string? LatestTag, CiState? Ci, int Projects, DateTimeOffset? MissingSince);
+    DateTimeOffset? LastCommitAt, DateTimeOffset? LastHumanCommitAt, int OpenIssues, int OpenPullRequests, string? LatestRelease, DateTimeOffset? LatestReleaseAt, string? LatestTag, CiState? Ci, int Projects, DateTimeOffset? MissingSince, IReadOnlyList<string> Topics);
 public sealed record StatusCount(string Name, bool IsCurrent, int Items);
 public sealed record RunView(string Status, string? Conclusion, string Event, string Url, DateTimeOffset StartedAt, int? DurationSeconds);
 /// <param name="IsGitHubManaged">Such as Dependabot Updates: shown, but not counted as the repository's own CI.</param>
@@ -54,7 +54,7 @@ public class PortfolioQueries(IPortfolioDb db)
         var projects = (await ConfirmedAsync(scope, ct)).CountBy(x => x.RepositoryId).ToDictionary();
         return [.. repositories.Select(r => new RepositoryView(r.Id, organisations[r.OrganisationId], r.Name, r.Description, r.Url, r.IsPrivate, r.PrimaryLanguage, r.Role, r.IsArchived, r.IsEmpty,
             r.LastCommitAt, r.LastHumanCommitAt, r.OpenIssues, r.OpenPullRequests, releases.GetValueOrDefault(r.Id)?.Tag, releases.GetValueOrDefault(r.Id)?.PublishedAt, r.LatestTag,
-            r.IsArchived ? null : Domain.Ci.OfRepository(ci[r.Id]), projects.GetValueOrDefault(r.Id), r.MissingSince))];
+            r.IsArchived ? null : Domain.Ci.OfRepository(ci[r.Id]), projects.GetValueOrDefault(r.Id), r.MissingSince, r.Topics))];
     }
 
     /// <summary>Workflows with their latest runs, and the latest releases, of one repository the user may see.</summary>

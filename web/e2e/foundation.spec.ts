@@ -123,6 +123,44 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
   await expect(viewer.getByRole('button', { name: /Reject|Undo|Sync now/ })).toHaveCount(0);
 });
 
+test('columns sort and filter with the mouse, the keyboard and on a phone', async ({ browser }) => {
+  const admin = await as(browser, 'first-admin');
+  await admin.getByRole('link', { name: 'Repositories' }).first().click();
+  const names = (page: Page) => page.getByRole('row').getByRole('link').filter({ hasText: /^[a-z]/ });
+  await expect(names(admin).first()).toBeVisible();
+  const before = await names(admin).allTextContents();
+  await admin.getByRole('button', { name: 'Repository', exact: true }).focus();
+  await admin.keyboard.press('Enter');
+  await expect(admin.getByRole('columnheader', { name: 'Repository' })).toHaveAttribute('aria-sort', 'ascending');
+  await admin.keyboard.press('Enter');
+  await expect(names(admin)).toHaveText([...before].sort().reverse());
+  await admin.getByRole('button', { name: 'CI', exact: true }).click();
+  await admin.getByRole('button', { name: 'Repository', exact: true }).click({ modifiers: ['Shift'] });
+  await expect(admin).toHaveURL(/sort=ci%2Crepository/);
+  await admin.getByRole('button', { name: 'Filter and sort: CI' }).click();
+  await admin.getByRole('checkbox', { name: 'Failing' }).check();
+  await expect(names(admin)).toHaveText(['gateway']);
+  // The address carries it all.
+  await admin.reload();
+  await expect(names(admin)).toHaveText(['gateway']);
+  await admin.getByRole('button', { name: 'Clear all' }).click();
+  await expect(names(admin)).toHaveText(before);
+  await admin.getByLabel('Search').pressSequentially('gateway failing', { delay: 5 });
+  await expect(admin.getByLabel('Search')).toHaveValue('gateway failing');
+  await expect(names(admin)).toHaveText(['gateway']);
+
+  const phone = await (await browser.newContext({ viewport: { width: 375, height: 750 }, hasTouch: true })).newPage();
+  await signIn(phone, 'first-admin');
+  await expect(phone.getByRole('heading', { name: 'Portfolio' })).toBeVisible();
+  await phone.goto('/repositories?sort=ci');
+  await phone.getByRole('button', { name: 'Filter and sort: Repository' }).tap();
+  await phone.getByRole('button', { name: 'Down', exact: true }).tap();
+  await expect(phone).toHaveURL(/sort=ci%2C-repository/);
+  await phone.getByLabel('Repository contains').fill('hand');
+  await expect(names(phone)).toHaveText(['handbook']);
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('settings are saved, checked and recorded', async ({ browser }) => {
   const admin = await as(browser, 'first-admin');
   await admin.getByRole('link', { name: 'Settings' }).click();
@@ -135,6 +173,9 @@ test('settings are saved, checked and recorded', async ({ browser }) => {
   await expect(admin.getByText('Changed. The default value is 7.')).toBeVisible();
   await admin.getByRole('link', { name: 'Audit log' }).click();
   await expect(admin.getByRole('cell', { name: 'Setting changed: stale.criticalMonths' })).toBeVisible();
+  await admin.getByLabel('What').selectOption('User added');
+  await expect(admin.getByRole('cell', { name: 'Setting changed: stale.criticalMonths' })).toHaveCount(0);
+  await expect(admin.getByRole('cell', { name: 'User added: viewer-one' })).toBeVisible();
 });
 
 test('removing access ends the session of that user', async ({ browser }) => {

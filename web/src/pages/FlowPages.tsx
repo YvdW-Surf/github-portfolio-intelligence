@@ -3,9 +3,10 @@ import { IconChartLine, IconCircle, IconCircleCheck, IconCircleHalf2, IconCircle
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { client, unwrap, useChange, useProjects, type FlowActivity, type FlowMetric, type LeftOut, type Mapping, type MetricQuality, type StatusCategory, type WeekCount } from '../api';
+import { client, unwrap, useChange, useProjects, type FlowActivity, type FlowItem, type FlowMetric, type LeftOut, type Mapping, type MetricQuality, type StatusCategory, type StatusRow, type WeekCount } from '../api';
 import { Empty, ErrorMessage, Loaded, Page, formatDate, number, plural } from '../ui';
-import { ExportButton, isoDate } from '../csv';
+import { isoDate } from '../csv';
+import { DataTable, moment, path, useTableState, type Column } from '../table';
 import { ViewsMenu } from '../views';
 import { HealthWeightsSection } from './HealthPages';
 
@@ -171,44 +172,41 @@ const metricTitles: Record<FlowMetric, string> = {
   Unmapped: 'Items with an unmapped status', Excluded: 'Excluded items', FlowEfficiency: 'Flow efficiency', Ageing: 'Ageing work',
 };
 
+const options = (values: (string | null)[]) => [...new Set(values)].filter((v) => v !== null).sort((a, b) => a.localeCompare(b)).map((value) => ({ value, label: value }));
+const countsText = (i: FlowItem) => (i.leftOut ? `Left out: ${leftOutLabels[i.leftOut]}${i.unmappedStatuses.length > 0 ? ` (${i.unmappedStatuses.join(', ')})` : ''}`
+  : `Yes${i.quality !== 'GitHubHistory' ? ` · ${i.quality === 'Observed' ? 'observed' : 'estimated'}` : ''}`);
+export const itemColumns = (rows: FlowItem[]): Column<FlowItem>[] => [
+  { key: 'item', label: 'Item', sort: (i) => i.title, filter: { type: 'text', text: (i) => [i.title, i.repository] }, cell: (i) => <><Anchor component={Link} to={`/items/${i.workItemId}`}>{i.title}</Anchor><Text size="xs" c="dimmed">{i.repository}</Text></> },
+  { key: 'status', label: 'Status', sort: (i) => i.status, filter: { type: 'choice', values: (i) => [...(i.status ? [i.status] : []), ...(i.isBlocked ? ['blocked'] : [])], options: [...options(rows.map((i) => i.status)), ...(rows.some((i) => i.isBlocked) ? [{ value: 'blocked', label: 'Is blocked' }] : [])] }, cell: (i) => <>{i.status ?? '–'}{i.isBlocked && <Badge ml={6} size="sm" color="red" variant="light">Blocked</Badge>}</> },
+  { key: 'type', label: 'Type', sort: (i) => i.workType, filter: { type: 'choice', values: (i) => [i.workType], options: options(rows.map((i) => i.workType)) }, cell: (i) => i.workType },
+  { key: 'completed', label: 'Completed', sort: (i) => moment(i.completedAt), filter: { type: 'date', value: (i) => i.completedAt }, cell: (i) => <>{i.completedAt ? formatDate(i.completedAt) : '–'}{i.completedInBulk && <Text size="xs" c="dimmed">bulk change</Text>}</> },
+  { key: 'cycle', label: 'Cycle', right: true, sort: (i) => i.cycleDays, filter: { type: 'number', value: (i) => i.cycleDays }, cell: (i) => days(i.cycleDays) },
+  { key: 'lead', label: 'Lead', right: true, sort: (i) => i.leadDays, filter: { type: 'number', value: (i) => i.leadDays }, cell: (i) => days(i.leadDays) },
+  { key: 'age', label: 'Age', right: true, sort: (i) => i.ageDays, filter: { type: 'number', value: (i) => i.ageDays }, cell: (i) => (i.ageDays === null ? '–' : `${i.ageIsMinimum ? 'at least ' : ''}${days(i.ageDays)}`) },
+  { key: 'counts', label: 'Counts', sort: (i) => (i.leftOut ? leftOutLabels[i.leftOut] : null), filter: { type: 'choice', values: (i) => [i.leftOut ?? 'yes'], options: [{ value: 'yes', label: 'Yes' }, ...Object.entries(leftOutLabels).filter(([v]) => rows.some((i) => i.leftOut === v)).map(([value, label]) => ({ value, label }))] },
+    cell: (i) => <Text size="sm" c={i.leftOut ? 'var(--state-warning)' : undefined}>{countsText(i)}</Text> },
+];
+
 export function FlowItemsPage() {
+  const state = useTableState();
   const filters = useFlowFilters();
   const metric = (filters.get('metric') || 'Completed') as FlowMetric;
   const query = useQuery({ queryKey: ['data', 'flow-items', metric, filters.query], queryFn: () => unwrap(client.GET('/api/flow/items', { params: { query: { metric, ...filters.query } } })) });
   return (
-    <Page title={metricTitles[metric] ?? 'Items'} description="The items behind the figure, with the same filters. Items that are left out are listed last, with the reason.">
+    <Page title={metricTitles[metric] ?? 'Items'} description="The items behind the figure, with the same filters. Items that are left out are listed last, with the reason." actions={<ViewsMenu />}>
       <Anchor component={Link} to={`/flow${filters.keep ? `?${filters.keep}` : ''}`}>Back to flow analytics</Anchor>
       <Loaded query={query}>
         {(rows) => rows.length === 0 ? <Empty icon={IconChartLine} title="No items">Nothing matches this figure and these filters.</Empty> : (
           <>
-          <Group justify="space-between">
-            <Text size="sm" role="status">{plural(rows.length, 'item')}</Text>
-            <ExportButton name={`flow-${metric.toLowerCase()}`} rows={rows} columns={[
-              ['Item', (i) => i.title], ['Repository', (i) => i.repository], ['Status', (i) => i.status], ['Blocked', (i) => i.isBlocked], ['Type', (i) => i.workType],
-              ['Completed', (i) => isoDate(i.completedAt)], ['Bulk change', (i) => i.completedInBulk], ['Cycle days', (i) => i.cycleDays], ['Lead days', (i) => i.leadDays],
-              ['Age days', (i) => i.ageDays], ['Age is a minimum', (i) => i.ageIsMinimum], ['Left out', (i) => (i.leftOut ? leftOutLabels[i.leftOut] : null)],
-              ['Unmapped statuses', (i) => i.unmappedStatuses.join('; ')], ['Data quality', (i) => i.quality], ['Address', (i) => i.url],
-            ]} />
-          </Group>
-          <Table.ScrollContainer minWidth={760}>
-            <Table striped>
-              <Table.Thead><Table.Tr><Table.Th>Item</Table.Th><Table.Th>Status</Table.Th><Table.Th>Type</Table.Th><Table.Th>Completed</Table.Th><Table.Th ta="right">Cycle</Table.Th><Table.Th ta="right">Lead</Table.Th><Table.Th ta="right">Age</Table.Th><Table.Th>Counts</Table.Th></Table.Tr></Table.Thead>
-              <Table.Tbody>
-                {rows.map((i) => (
-                  <Table.Tr key={i.workItemId}>
-                    <Table.Td><Anchor component={Link} to={`/items/${i.workItemId}`}>{i.title}</Anchor><Text size="xs" c="dimmed">{i.repository}</Text></Table.Td>
-                    <Table.Td>{i.status ?? '–'}{i.isBlocked && <Badge ml={6} size="sm" color="red" variant="light">Blocked</Badge>}</Table.Td>
-                    <Table.Td>{i.workType}</Table.Td>
-                    <Table.Td>{i.completedAt ? formatDate(i.completedAt) : '–'}{i.completedInBulk && <Text size="xs" c="dimmed">bulk change</Text>}</Table.Td>
-                    <Table.Td ta="right">{days(i.cycleDays)}</Table.Td>
-                    <Table.Td ta="right">{days(i.leadDays)}</Table.Td>
-                    <Table.Td ta="right">{i.ageDays === null ? '–' : `${i.ageIsMinimum ? 'at least ' : ''}${days(i.ageDays)}`}</Table.Td>
-                    <Table.Td>{i.leftOut ? <Text size="sm" c="var(--state-warning)">Left out: {leftOutLabels[i.leftOut]}{i.unmappedStatuses.length > 0 ? ` (${i.unmappedStatuses.join(', ')})` : ''}</Text> : <Text size="sm">Yes{i.quality !== 'GitHubHistory' ? ` · ${i.quality === 'Observed' ? 'observed' : 'estimated'}` : ''}</Text>}</Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
+            <TextInput label="Search" placeholder="In all details" type="search" maw={320} value={filters.get('q')} onChange={(e) => filters.set('q', e.currentTarget.value)} />
+            <DataTable columns={itemColumns(rows)} rows={rows} rowKey={(i) => i.workItemId} state={state} minWidth={960} clears={['q']} count={{ total: rows.length, one: 'item' }}
+              search={(i) => [i.title, i.repository, i.status, i.category && categoryLabels[i.category][0], i.workType, path(i.url), i.isBlocked ? 'Blocked' : null, i.completedInBulk ? 'bulk change' : null, countsText(i), ...i.labels, ...i.projects]}
+              exported={{ name: `flow-${metric.toLowerCase()}`, columns: [
+                ['Item', (i) => i.title], ['Repository', (i) => i.repository], ['Projects', (i) => i.projects.join('; ')], ['Labels', (i) => i.labels.join('; ')], ['Status', (i) => i.status], ['Blocked', (i) => i.isBlocked], ['Type', (i) => i.workType],
+                ['Completed', (i) => isoDate(i.completedAt)], ['Bulk change', (i) => i.completedInBulk], ['Cycle days', (i) => i.cycleDays], ['Lead days', (i) => i.leadDays],
+                ['Age days', (i) => i.ageDays], ['Age is a minimum', (i) => i.ageIsMinimum], ['Left out', (i) => (i.leftOut ? leftOutLabels[i.leftOut] : null)],
+                ['Unmapped statuses', (i) => i.unmappedStatuses.join('; ')], ['Data quality', (i) => i.quality], ['Address', (i) => i.url],
+              ] }} />
           </>
         )}
       </Loaded>
@@ -227,6 +225,7 @@ const fromChoice = (c: Choice) => (c === 'reset' ? { category: null, activity: n
 /** Status mapping and rules. The page address holds the level, so a link can point to one project's mapping. */
 export function ConfigurationPage() {
   const [params, setParams] = useSearchParams();
+  const state = useTableState();
   const level = params.get('level') ?? '';
   const [kind, id] = level.split(':');
   const organisationId = kind === 'organisation' ? Number(id) : undefined;
@@ -240,6 +239,21 @@ export function ConfigurationPage() {
   const save = useChange(() => unwrap(client.PUT('/api/statuses', { body: body() })), 'data');
   const pending = Object.values(changes).filter(Boolean).length;
   const choose = (key: string, value: Choice) => { setChanges((old) => ({ ...old, [key]: value })); preview.reset(); };
+  const appliesNow = (s: StatusRow) => s.own ?? s.inherited;
+  const meaning = (m: Mapping | null) => (m?.category ? `${categoryLabels[m.category][0]} ${m.activity ? activityLabels[m.activity] : ''}` : null);
+  const statusColumns = (canEdit: boolean): Column<StatusRow>[] => [
+    { key: 'status', label: 'Status', sort: (s) => s.names[0], cell: (s) => <>{s.names.join(' / ')}{!s.isOnBoard && <Text size="xs" c="dimmed">Only in history</Text>}</> },
+    { key: 'cards', label: 'Cards now', right: true, sort: (s) => s.items, cell: (s) => number(s.items) },
+    { key: 'applies', label: 'Applies now', sort: (s) => meaning(appliesNow(s)), cell: (s) => <><CategoryLabel mapping={appliesNow(s)} />{s.own ? <Text size="xs" c="dimmed">Set on this level</Text> : s.inheritedFrom && <Text size="xs" c="dimmed">From {s.inheritedFrom === 'Portfolio' ? 'all organisations' : 'the organisation'}</Text>}</> },
+    { key: 'suggestion', label: 'Suggestion', sort: (s) => meaning(s.suggestion), cell: (s) => {
+      const applies = appliesNow(s);
+      return s.suggestion ? <Group gap="xs" wrap="nowrap"><CategoryLabel mapping={s.suggestion} />{canEdit && (!applies || toChoice(applies) !== toChoice(s.suggestion)) && <Button size="compact-xs" variant="default" onClick={() => choose(s.key, toChoice(s.suggestion!))}>Accept</Button>}</Group> : '–';
+    } },
+    ...(canEdit ? [{ key: 'change', label: 'Change', cell: (s: StatusRow) => (
+      <NativeSelect aria-label={`Meaning of ${s.names[0]}`} size="xs" value={changes[s.key] ?? ''} onChange={(e) => choose(s.key, e.currentTarget.value as Choice)}
+        data={[...choices, ...(s.own ? [{ value: 'reset' as Choice, label: 'Use the inherited mapping' }] : [])]} />
+    ) }] : []),
+  ];
   const levels = [{ value: '', label: 'All organisations (administrators)' }, ...(organisations.data ?? []).map((o) => ({ value: `organisation:${o.id}`, label: `Organisation: ${o.login}` })),
     ...(projects.data ?? []).map((p) => ({ value: `project:${p.id}`, label: `Project: ${p.title} (${p.organisation})` }))];
   return (
@@ -253,30 +267,7 @@ export function ConfigurationPage() {
             {!view.canEdit && <Text size="sm" c="dimmed" mt="xs">{view.level === 'Portfolio'
               ? 'Only administrators change the mapping for all organisations, because it also applies to organisations others cannot see. Choose an organisation or project instead.'
               : 'Changing this organisation\'s mapping needs access to its private data, because it also applies to its private boards. Choose a project instead.'}</Text>}
-            <Table.ScrollContainer minWidth={720} mt="sm">
-              <Table>
-                <Table.Thead><Table.Tr><Table.Th>Status</Table.Th><Table.Th ta="right">Cards now</Table.Th><Table.Th>Applies now</Table.Th><Table.Th>Suggestion</Table.Th>{view.canEdit && <Table.Th>Change</Table.Th>}</Table.Tr></Table.Thead>
-                <Table.Tbody>
-                  {view.statuses.map((s) => {
-                    const applies = s.own ?? s.inherited;
-                    return (
-                      <Table.Tr key={s.key}>
-                        <Table.Td>{s.names.join(' / ')}{!s.isOnBoard && <Text size="xs" c="dimmed">Only in history</Text>}</Table.Td>
-                        <Table.Td ta="right">{number(s.items)}</Table.Td>
-                        <Table.Td><CategoryLabel mapping={applies} />{s.own ? <Text size="xs" c="dimmed">Set on this level</Text> : s.inheritedFrom && <Text size="xs" c="dimmed">From {s.inheritedFrom === 'Portfolio' ? 'all organisations' : 'the organisation'}</Text>}</Table.Td>
-                        <Table.Td>{s.suggestion ? <Group gap="xs" wrap="nowrap"><CategoryLabel mapping={s.suggestion} />{view.canEdit && (!applies || toChoice(applies) !== toChoice(s.suggestion)) && <Button size="compact-xs" variant="default" onClick={() => choose(s.key, toChoice(s.suggestion!))}>Accept</Button>}</Group> : '–'}</Table.Td>
-                        {view.canEdit && (
-                          <Table.Td>
-                            <NativeSelect aria-label={`Meaning of ${s.names[0]}`} size="xs" value={changes[s.key] ?? ''} onChange={(e) => choose(s.key, e.currentTarget.value as Choice)}
-                              data={[...choices, ...(s.own ? [{ value: 'reset' as Choice, label: 'Use the inherited mapping' }] : [])]} />
-                          </Table.Td>
-                        )}
-                      </Table.Tr>
-                    );
-                  })}
-                </Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>
+            <Stack mt="sm" gap="xs"><DataTable columns={statusColumns(view.canEdit)} rows={view.statuses} rowKey={(s) => s.key} state={state} minWidth={720} /></Stack>
             {view.canEdit && pending > 0 && (
               <Stack mt="md" gap="xs">
                 {preview.data && (

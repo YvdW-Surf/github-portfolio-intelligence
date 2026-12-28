@@ -1,8 +1,9 @@
-import { Button, Card, Checkbox, Group, Modal, NativeSelect, Stack, Table, Text, TextInput } from '@mantine/core';
+import { Button, Card, Checkbox, Group, Modal, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { client, unwrap, useChange, type Organisation, type Role, type User } from '../api';
 import { ErrorMessage, Loaded, Page } from '../ui';
+import { DataTable, moment, useTableState } from '../table';
 
 const roles: { value: Role; label: string }[] = [
   { value: 'Viewer', label: 'Viewer: see and export' },
@@ -14,27 +15,19 @@ export function UsersPage() {
   const users = useQuery({ queryKey: ['users'], queryFn: () => unwrap(client.GET('/api/admin/users')) });
   const organisations = useQuery({ queryKey: ['all-organisations'], queryFn: () => unwrap(client.GET('/api/admin/organisations')) });
   const [editing, setEditing] = useState<User>();
+  const state = useTableState();
   return (
     <Page title="Users" description="Only people listed here can sign in. Every user, administrators included, also needs access to an organisation to see its data.">
       <AddUser />
       <Loaded query={users}>
         {(list) => (
-          <Table.ScrollContainer minWidth={640}>
-            <Table verticalSpacing="sm">
-              <Table.Thead><Table.Tr><Table.Th>GitHub username</Table.Th><Table.Th>Role</Table.Th><Table.Th>Organisations</Table.Th><Table.Th>Last sign-in</Table.Th><Table.Th /></Table.Tr></Table.Thead>
-              <Table.Tbody>
-                {list.map((user) => (
-                  <Table.Tr key={user.id}>
-                    <Table.Td>{user.login}</Table.Td>
-                    <Table.Td>{user.isActive ? user.role : <Text c="dimmed" span>No access ({user.role})</Text>}</Table.Td>
-                    <Table.Td>{describeAccess(user, organisations.data ?? [])}</Table.Td>
-                    <Table.Td>{user.lastSignInAt ? new Date(user.lastSignInAt).toLocaleString() : 'Never'}</Table.Td>
-                    <Table.Td ta="right"><Button size="xs" variant="default" disabled={!organisations.data} onClick={() => setEditing(user)} aria-label={`Edit ${user.login}`}>Edit</Button></Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
+          <DataTable rows={list} rowKey={(user) => user.id} state={state} minWidth={640} columns={[
+            { key: 'user', label: 'User', sort: (user) => user.login, cell: (user) => user.login },
+            { key: 'role', label: 'Role', sort: (user) => (user.isActive ? user.role : `No access ${user.role}`), cell: (user) => (user.isActive ? user.role : <Text c="dimmed" span>No access ({user.role})</Text>) },
+            { key: 'organisations', label: 'Organisations', sort: (user) => user.access.length, cell: (user) => describeAccess(user, organisations.data ?? []) },
+            { key: 'signin', label: 'Last sign-in', sort: (user) => moment(user.lastSignInAt), cell: (user) => (user.lastSignInAt ? new Date(user.lastSignInAt).toLocaleString() : 'Never') },
+            { key: 'edit', label: '', right: true, cell: (user) => <Button size="xs" variant="default" disabled={!organisations.data} onClick={() => setEditing(user)} aria-label={`Edit ${user.login}`}>Edit</Button> },
+          ]} />
         )}
       </Loaded>
       <Modal opened={editing !== undefined} onClose={() => setEditing(undefined)} title={`Edit ${editing?.login ?? ''}`}>

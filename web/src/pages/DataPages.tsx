@@ -2,33 +2,29 @@ import { Alert, Anchor, Badge, Button, Group, NativeSelect, Stack, Table, Text, 
 import { IconFolders, IconGitFork, IconTopologyStar3 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { client, unwrap, useChange, useDiscoveryReport, useProjects, useRelationships, useRepositories, type Relationship, type Repository } from '../api';
+import { Link } from 'react-router';
+import { client, unwrap, useChange, useDiscoveryReport, useProjects, useRelationships, useRepositories, type Project, type Relationship, type Repository } from '../api';
 import { CiLabel, Empty, ErrorMessage, Loaded, Page, ciLabels, formatDate, number, plural } from '../ui';
-import { ExportButton, isoDate } from '../csv';
+import { isoDate } from '../csv';
+import { DataTable, moment, path, useTableState, type Column } from '../table';
 import { ViewsMenu } from '../views';
 import { HealthCell, bandLabels, bandOf, roleLabels, useHealth } from './HealthPages';
 
-/** Filters live in the address, so a view can be shared. */
+/** The filters above a table. They live in the address with the filters and sorting of its columns, so a view can be shared. */
 function useFilters() {
-  const [params, setParams] = useSearchParams();
-  const get = (name: string) => params.get(name) ?? '';
-  const set = (name: string, value: string) => setParams((old) => {
-    const next = new URLSearchParams(old);
-    if (value) next.set(name, value); else next.delete(name);
-    return next;
-  }, { replace: true });
-  return { get, set };
+  const state = useTableState();
+  const get = (name: string) => state.params.get(name) ?? '';
+  const set = (name: string, value: string) => state.change((p) => (value ? p.set(name, value) : p.delete(name)));
+  return { get, set, state };
 }
 
 type Filters = ReturnType<typeof useFilters>;
-const contains = (text: string, ...fields: (string | null | undefined)[]) => fields.some((f) => f?.toLowerCase().includes(text.trim().toLowerCase()));
 const distinct = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
 
 function FilterBar({ filters, organisations, children }: { filters: Filters; organisations?: string[]; children?: ReactNode }) {
   return (
     <Group align="flex-end">
-      <TextInput label="Search" type="search" value={filters.get('q')} onChange={(e) => filters.set('q', e.currentTarget.value)} />
+      <TextInput label="Search" placeholder="In all details" type="search" value={filters.get('q')} onChange={(e) => filters.set('q', e.currentTarget.value)} />
       {organisations && <Choice filters={filters} name="org" label="Organisation" all="All organisations" options={organisations.map((o) => ({ value: o, label: o }))} />}
       {children}
     </Group>
@@ -39,6 +35,8 @@ function Choice({ filters, name, label, all, options }: { filters: Filters; name
   return <NativeSelect label={label} value={filters.get(name)} onChange={(e) => filters.set(name, e.currentTarget.value)} data={[{ value: '', label: all }, ...options]} />;
 }
 
+const options = (values: string[]) => distinct(values).map((value) => ({ value, label: value }));
+
 const PrivateLabel = () => <Badge size="sm" variant="outline" color="gray">Private</Badge>;
 const MissingLabel = ({ since }: { since: string }) => <Badge size="sm" color="yellow" variant="light">Not found since {formatDate(since)}</Badge>;
 
@@ -48,6 +46,7 @@ function useLeftOut() {
   return new Set(organisations.data?.filter((o) => !o.countsInTotals).map((o) => o.login));
 }
 
+const states: Record<string, string> = { open: 'Open', closed: 'Closed' };
 const countedScope = [{ value: 'counted', label: 'Only what counts in totals' }];
 
 export function ProjectsPage() {
@@ -60,49 +59,38 @@ export function ProjectsPage() {
         {(all) => {
           if (all.length === 0) return <Empty icon={IconFolders} title="No projects found">The connected organisations have no projects you may see.</Empty>;
           // The same rule as the open projects on the Portfolio page.
-          const counted = (p: (typeof all)[number]) => !p.isClosed && !p.missingSince && !left.has(p.organisation);
-          const list = all.filter((p) => contains(filters.get('q'), p.title, p.description, ...p.statuses.map((s) => s.name))
-            && (!filters.get('org') || p.organisation === filters.get('org')) && (!filters.get('state') || p.isClosed === (filters.get('state') === 'closed'))
-            && (!filters.get('scope') || counted(p)))
+          const counted = (p: Project) => !p.isClosed && !p.missingSince && !left.has(p.organisation);
+          const rows = all.filter((p) => (!filters.get('org') || p.organisation === filters.get('org')) && (!filters.get('scope') || counted(p)))
             .sort((a, b) => b.items - a.items || a.title.localeCompare(b.title));
+          const stateOf = (p: Project) => (p.isClosed ? 'closed' : 'open');
+          const columns: Column<Project>[] = [
+            { key: 'project', label: 'Project', sort: (p) => p.title, filter: { type: 'text', text: (p) => [p.title, p.organisation, `#${p.number}`] }, cell: (p) => <>
+              <Anchor component={Link} to={`/projects/${p.id}`}>{p.title}</Anchor>
+              <Group gap={6}><Text size="xs" c="dimmed">{p.organisation} #{p.number}</Text>{p.isPrivate && <PrivateLabel />}{p.missingSince && <MissingLabel since={p.missingSince} />}</Group>
+            </> },
+            { key: 'state', label: 'State', sort: (p) => states[stateOf(p)], filter: { type: 'choice', values: (p) => [stateOf(p)], options: Object.entries(states).map(([value, label]) => ({ value, label })) }, cell: (p) => states[stateOf(p)] },
+            { key: 'status', label: 'Cards by status', filter: { type: 'choice', values: (p) => p.statuses.filter((s) => s.items > 0).map((s) => s.name), options: options(all.flatMap((p) => p.statuses.filter((s) => s.items > 0).map((s) => s.name))) }, cell: (p) => (
+              <Text size="sm">
+                {p.statuses.map((s) => `${s.name}${s.isCurrent ? '' : ' (removed)'} ${number(s.items)}`).join(' · ')}
+                {p.withoutStatus > 0 && `${p.statuses.length ? ' · ' : ''}No status ${number(p.withoutStatus)}`}
+              </Text>
+            ) },
+            { key: 'cards', label: 'Cards', right: true, sort: (p) => p.items, filter: { type: 'number', value: (p) => p.items }, cell: (p) => <>{number(p.items)}<Text size="xs" c="dimmed">{number(p.archivedItems)} archived</Text></> },
+            { key: 'repositories', label: 'Repositories', right: true, sort: (p) => p.repositories, filter: { type: 'number', value: (p) => p.repositories }, cell: (p) => <Anchor component={Link} to={`/relationships?project=${p.id}&state=Confirmed`}>{number(p.repositories)}</Anchor> },
+            { key: 'changed', label: 'Last change', sort: (p) => moment(p.updatedAt), filter: { type: 'date', value: (p) => p.updatedAt }, cell: (p) => formatDate(p.updatedAt) },
+          ];
           return (
             <>
               <FilterBar filters={filters} organisations={distinct(all.map((p) => p.organisation))}>
-                <Choice filters={filters} name="state" label="State" all="Open and closed" options={[{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} />
                 <Choice filters={filters} name="scope" label="Show" all="Everything" options={countedScope} />
               </FilterBar>
-              <Group justify="space-between">
-                <Text size="sm" role="status">{list.length} of {plural(all.length, 'project')}</Text>
-                <ExportButton name="projects" rows={list} columns={[
+              <DataTable columns={columns} rows={rows} rowKey={(p) => p.id} state={filters.state} minWidth={860} clears={['q', 'org', 'scope']} count={{ total: all.length, one: 'project' }}
+                search={(p) => [p.title, p.description, `#${p.number}`, p.organisation, path(p.url), states[stateOf(p)], p.isPrivate ? 'Private' : null, ...p.statuses.map((s) => s.name)]}
+                exported={{ name: 'projects', columns: [
                   ['Organisation', (p) => p.organisation], ['Number', (p) => p.number], ['Project', (p) => p.title], ['Private', (p) => p.isPrivate], ['Closed', (p) => p.isClosed],
                   ['Cards', (p) => p.items], ['Archived cards', (p) => p.archivedItems], ['Repositories', (p) => p.repositories], ['Last change', (p) => isoDate(p.updatedAt)],
                   ['Cards by status', (p) => p.statuses.filter((s) => s.items > 0).map((s) => `${s.name} ${s.items}`).join('; ')], ['Address', (p) => p.url],
-                ]} />
-              </Group>
-              <Table.ScrollContainer minWidth={720}>
-                <Table verticalSpacing="sm">
-                  <Table.Thead><Table.Tr><Table.Th>Project</Table.Th><Table.Th>Cards by status</Table.Th><Table.Th ta="right">Cards</Table.Th><Table.Th ta="right">Repositories</Table.Th><Table.Th>Last change</Table.Th></Table.Tr></Table.Thead>
-                  <Table.Tbody>
-                    {list.map((p) => (
-                      <Table.Tr key={p.id}>
-                        <Table.Td>
-                          <Anchor component={Link} to={`/projects/${p.id}`}>{p.title}</Anchor>
-                          <Group gap={6}><Text size="xs" c="dimmed">{p.organisation} #{p.number}</Text>{p.isPrivate && <PrivateLabel />}{p.isClosed && <Badge size="sm" variant="light" color="gray">Closed</Badge>}{p.missingSince && <MissingLabel since={p.missingSince} />}</Group>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm">
-                            {p.statuses.map((s) => `${s.name}${s.isCurrent ? '' : ' (removed)'} ${number(s.items)}`).join(' · ')}
-                            {p.withoutStatus > 0 && `${p.statuses.length ? ' · ' : ''}No status ${number(p.withoutStatus)}`}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td ta="right">{number(p.items)}<Text size="xs" c="dimmed">{number(p.archivedItems)} archived</Text></Table.Td>
-                        <Table.Td ta="right"><Anchor component={Link} to={`/relationships?project=${p.id}&state=Confirmed`}>{number(p.repositories)}</Anchor></Table.Td>
-                        <Table.Td>{formatDate(p.updatedAt)}</Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              </Table.ScrollContainer>
+                ] }} />
             </>
           );
         }}
@@ -124,56 +112,45 @@ export function RepositoriesPage({ canEdit }: { canEdit: boolean }) {
         {(all) => {
           if (all.length === 0) return <Empty icon={IconGitFork} title="No repositories found">The connected organisations have no repositories you may see.</Empty>;
           const counted = (r: Repository) => !r.isArchived && r.role !== 'Fork' && !r.missingSince && !left.has(r.organisation);
-          const list = all.filter((r) => contains(filters.get('q'), r.name, r.description, r.language) && (!filters.get('org') || r.organisation === filters.get('org'))
-            && (!filters.get('ci') || r.ci === filters.get('ci')) && (!filters.get('scope') || counted(r))
-            && (!filters.get('health') || bandOf(scores.get(r.id)?.score ?? null) === filters.get('health')));
+          const rows = all.filter((r) => (!filters.get('org') || r.organisation === filters.get('org')) && (!filters.get('role') || r.role === filters.get('role')) && (!filters.get('scope') || counted(r)));
+          const score = (r: Repository) => scores.get(r.id)?.score ?? null;
+          const labels = (of: Record<string, readonly [string, ...unknown[]]>) => Object.entries(of).map(([value, [label]]) => ({ value, label }));
+          // The worst state first, as in the list of labels. The alphabet says nothing here.
+          const severity = Object.keys(ciLabels);
+          const columns: Column<Repository>[] = [
+            { key: 'repository', label: 'Repository', sort: (r) => r.name, filter: { type: 'text', text: (r) => [r.organisation, r.name, r.language] }, cell: (r) => <>
+              <Anchor component={Link} to={`/repositories/${r.id}`}>{r.name}</Anchor>
+              <Group gap={6}>
+                <Text size="xs" c="dimmed">{[r.organisation, r.language].filter(Boolean).join(' · ')}</Text>
+                {r.role !== 'Code' && <Badge size="sm" variant="light" color="gray">{roleLabels[r.role]}</Badge>}
+                {r.isPrivate && <PrivateLabel />}{r.isArchived && <Badge size="sm" variant="light" color="gray">Archived</Badge>}{r.missingSince && <MissingLabel since={r.missingSince} />}
+              </Group>
+            </> },
+            { key: 'health', label: 'Health', sort: score, filter: { type: 'choice', values: (r) => [bandOf(score(r))], options: labels(bandLabels) }, cell: (r) => <HealthCell repository={r} health={scores.get(r.id)} canEdit={canEdit} /> },
+            { key: 'ci', label: 'CI', sort: (r) => (r.ci ? severity.indexOf(r.ci) : null), filter: { type: 'choice', values: (r) => (r.ci ? [r.ci] : []), options: labels(ciLabels) }, cell: (r) => (r.ci ? <CiLabel state={r.ci} /> : <Text size="sm" c="dimmed">Not read</Text>) },
+            { key: 'commit', label: 'Last commit by a person', sort: (r) => moment(r.lastHumanCommitAt), filter: { type: 'date', value: (r) => r.lastHumanCommitAt }, cell: (r) => (r.lastHumanCommitAt ? formatDate(r.lastHumanCommitAt) : r.lastCommitAt ? <>Only bots recently<Text size="xs" c="dimmed">last: {formatDate(r.lastCommitAt)}</Text></> : 'No commits') },
+            { key: 'release', label: 'Latest release', sort: (r) => moment(r.latestReleaseAt), filter: { type: 'date', value: (r) => r.latestReleaseAt }, cell: (r) => (r.latestReleaseAt ? <>{r.latestRelease}<Text size="xs" c="dimmed">{formatDate(r.latestReleaseAt)}</Text></> : r.latestTag ? <>None<Text size="xs" c="dimmed">latest tag: {r.latestTag}</Text></> : 'None') },
+            { key: 'issues', label: 'Open issues', right: true, sort: (r) => r.openIssues, filter: { type: 'number', value: (r) => r.openIssues }, cell: (r) => number(r.openIssues) },
+            { key: 'pulls', label: 'Open pull requests', right: true, sort: (r) => r.openPullRequests, filter: { type: 'number', value: (r) => r.openPullRequests }, cell: (r) => number(r.openPullRequests) },
+            { key: 'projects', label: 'Projects', right: true, sort: (r) => r.projects, filter: { type: 'number', value: (r) => r.projects }, cell: (r) => (r.projects > 0 ? <Anchor component={Link} to={`/relationships?repository=${r.id}`}>{number(r.projects)}</Anchor> : 0) },
+          ];
           return (
             <>
               <FilterBar filters={filters} organisations={distinct(all.map((r) => r.organisation))}>
-                <Choice filters={filters} name="health" label="Health" all="All scores" options={Object.entries(bandLabels).map(([value, [label]]) => ({ value, label }))} />
-                <Choice filters={filters} name="ci" label="CI state" all="All states" options={Object.entries(ciLabels).map(([value, [label]]) => ({ value, label }))} />
+                <Choice filters={filters} name="role" label="Kind" all="All kinds" options={Object.entries(roleLabels).map(([value, label]) => ({ value, label }))} />
                 <Choice filters={filters} name="scope" label="Show" all="Everything" options={countedScope} />
               </FilterBar>
-              <Group justify="space-between">
-                <Text size="sm" role="status">{list.length} of {plural(all.length, 'repository', 'repositories')}</Text>
-                <ExportButton name="repositories" rows={list} columns={[
+              <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} state={filters.state} minWidth={1080} clears={['q', 'org', 'role', 'scope']} count={{ total: all.length, one: 'repository', many: 'repositories' }}
+                search={(r) => [r.name, r.description, r.language, r.organisation, path(r.url), roleLabels[r.role], r.latestRelease, r.latestTag, r.ci && ciLabels[r.ci][0], bandLabels[bandOf(score(r))][0],
+                  r.isPrivate ? 'Private' : null, r.isArchived ? 'Archived' : null, ...r.topics]}
+                exported={{ name: 'repositories', columns: [
                   ['Organisation', (r) => r.organisation], ['Repository', (r) => r.name], ['Role', (r) => roleLabels[r.role]], ['Private', (r) => r.isPrivate], ['Archived', (r) => r.isArchived],
-                  ['Health', (r) => scores.get(r.id)?.score ?? null], ['Health incomplete', (r) => scores.get(r.id)?.isIncomplete ?? null], ['CI', (r) => r.ci],
+                  ['Health', score], ['Health incomplete', (r) => scores.get(r.id)?.isIncomplete ?? null], ['CI', (r) => r.ci],
                   ['Last commit by a person', (r) => isoDate(r.lastHumanCommitAt)], ['Last commit', (r) => isoDate(r.lastCommitAt)],
                   ['Latest release', (r) => r.latestRelease], ['Released', (r) => isoDate(r.latestReleaseAt)], ['Latest tag', (r) => r.latestTag],
                   ['Open issues', (r) => r.openIssues], ['Open pull requests', (r) => r.openPullRequests], ['Projects', (r) => r.projects], ['Language', (r) => r.language],
-                  ['Not found since', (r) => isoDate(r.missingSince)], ['Address', (r) => r.url],
-                ]} />
-              </Group>
-              <Table.ScrollContainer minWidth={980}>
-                <Table verticalSpacing="sm">
-                  <Table.Thead><Table.Tr>
-                    <Table.Th>Repository</Table.Th><Table.Th>Health</Table.Th><Table.Th>CI</Table.Th><Table.Th>Last commit by a person</Table.Th><Table.Th>Latest release</Table.Th>
-                    <Table.Th ta="right">Open issues</Table.Th><Table.Th ta="right">Open pull requests</Table.Th><Table.Th ta="right">Projects</Table.Th>
-                  </Table.Tr></Table.Thead>
-                  <Table.Tbody>
-                    {list.map((r) => (
-                      <Table.Tr key={r.id}>
-                        <Table.Td>
-                          <Anchor component={Link} to={`/repositories/${r.id}`}>{r.name}</Anchor>
-                          <Group gap={6}>
-                            <Text size="xs" c="dimmed">{[r.organisation, r.language].filter(Boolean).join(' · ')}</Text>
-                            {r.role !== 'Code' && <Badge size="sm" variant="light" color="gray">{roleLabels[r.role]}</Badge>}
-                            {r.isPrivate && <PrivateLabel />}{r.isArchived && <Badge size="sm" variant="light" color="gray">Archived</Badge>}{r.missingSince && <MissingLabel since={r.missingSince} />}
-                          </Group>
-                        </Table.Td>
-                        <Table.Td><HealthCell repository={r} health={scores.get(r.id)} canEdit={canEdit} /></Table.Td>
-                        <Table.Td>{r.ci ? <CiLabel state={r.ci} /> : <Text size="sm" c="dimmed">Not read</Text>}</Table.Td>
-                        <Table.Td>{r.lastHumanCommitAt ? formatDate(r.lastHumanCommitAt) : r.lastCommitAt ? <>Only bots recently<Text size="xs" c="dimmed">last: {formatDate(r.lastCommitAt)}</Text></> : 'No commits'}</Table.Td>
-                        <Table.Td>{r.latestReleaseAt ? <>{r.latestRelease}<Text size="xs" c="dimmed">{formatDate(r.latestReleaseAt)}</Text></> : r.latestTag ? <>None<Text size="xs" c="dimmed">latest tag: {r.latestTag}</Text></> : 'None'}</Table.Td>
-                        <Table.Td ta="right">{number(r.openIssues)}</Table.Td>
-                        <Table.Td ta="right">{number(r.openPullRequests)}</Table.Td>
-                        <Table.Td ta="right">{r.projects > 0 ? <Anchor component={Link} to={`/relationships?repository=${r.id}`}>{number(r.projects)}</Anchor> : 0}</Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              </Table.ScrollContainer>
+                  ['Topics', (r) => r.topics.join('; ')], ['Not found since', (r) => isoDate(r.missingSince)], ['Address', (r) => r.url],
+                ] }} />
             </>
           );
         }}
@@ -202,13 +179,32 @@ export function RelationshipsPage({ canEdit }: { canEdit: boolean }) {
       {decide.error && <ErrorMessage error={decide.error} />}
       <Loaded query={query}>
         {(all) => {
-          const list = all.filter((r) => contains(filters.get('q'), r.projectTitle, r.repositoryName) && (!filters.get('state') || r.state === filters.get('state'))
-            && (!projectId || r.projectId === projectId) && (!repositoryId || r.repositoryId === repositoryId));
+          const rows = all.filter((r) => (!projectId || r.projectId === projectId) && (!repositoryId || r.repositoryId === repositoryId));
+          const projectOf = new Map((projects.data ?? []).map((p) => [p.id, p]));
+          const repositoryOf = new Map((repositories.data ?? []).map((r) => [r.id, r]));
+          const change = (r: Relationship, decision: Relationship['decision']) => decide.mutate({ projectId: r.projectId, repositoryId: r.repositoryId, decision });
+          const name = (r: Relationship) => `${r.projectTitle} and ${r.repositoryName}`;
+          const conflict = 'Rejected here, but GitHub still shows it';
+          const columns: Column<Relationship>[] = [
+            { key: 'projectName', label: 'Project', sort: (r) => r.projectTitle, filter: { type: 'text', text: (r) => [r.projectTitle] }, cell: (r) => r.projectTitle },
+            { key: 'repositoryName', label: 'Repository', sort: (r) => r.repositoryName, filter: { type: 'text', text: (r) => [r.repositoryName] }, cell: (r) => r.repositoryName },
+            { key: 'state', label: 'State', sort: (r) => r.state, filter: { type: 'choice', values: (r) => [r.state], options: Object.keys(stateColors).map((s) => ({ value: s, label: s })) }, cell: (r) => <Badge variant="light" color={stateColors[r.state]} miw="max-content">{r.state}</Badge> },
+            { key: 'why', label: 'Why', sort: evidence, filter: { type: 'text', text: (r) => [evidence(r), r.hasConflict ? conflict : null] }, cell: (r) => <>{evidence(r)}{r.hasConflict && <Text size="xs" c="var(--state-warning)">{conflict}</Text>}</> },
+            ...(canEdit ? [{ key: 'decision', label: 'Decision', cell: (r: Relationship) => (
+              <Group gap="xs" wrap="nowrap">
+                {r.decision === 'None'
+                  ? <>
+                      {r.state === 'Inferred' && <Button size="compact-sm" variant="light" aria-label={`Confirm ${name(r)}`} onClick={() => change(r, 'Confirmed')}>Confirm</Button>}
+                      <Button size="compact-sm" variant="default" aria-label={`Reject ${name(r)}`} onClick={() => change(r, 'Rejected')}>Reject</Button>
+                    </>
+                  : <Button size="compact-sm" variant="default" aria-label={`Undo the decision on ${name(r)}`} onClick={() => change(r, 'None')}>Undo</Button>}
+              </Group>
+            ) }] : []),
+          ];
           const canAdd = canEdit && projectId > 0 && repositoryId > 0 && !all.some((r) => r.projectId === projectId && r.repositoryId === repositoryId);
           return (
             <>
               <FilterBar filters={filters}>
-                <Choice filters={filters} name="state" label="State" all="All states" options={['Confirmed', 'Inferred', 'Rejected'].map((s) => ({ value: s, label: s }))} />
                 <Choice filters={filters} name="project" label="Project" all="All projects" options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: `${p.title} (${p.organisation} #${p.number})` }))} />
                 <Choice filters={filters} name="repository" label="Repository" all="All repositories" options={(repositories.data ?? []).map((r) => ({ value: String(r.id), label: `${r.organisation}/${r.name}` }))} />
                 {canAdd && <Button loading={decide.isPending} onClick={() => decide.mutate({ projectId, repositoryId, decision: 'Added' })}>Add this relationship</Button>}
@@ -216,41 +212,10 @@ export function RelationshipsPage({ canEdit }: { canEdit: boolean }) {
               {canEdit && <Text size="sm" c="dimmed">To add a relationship, choose a project and a repository that are not related yet.</Text>}
               {all.length === 0
                 ? <Empty icon={IconTopologyStar3} title="No relationships found">They appear when boards contain issues from repositories, or when repositories are linked to a project.</Empty>
-                : <>
-                    <Group justify="space-between">
-                      <Text size="sm" role="status">{list.length} of {plural(all.length, 'relationship')}</Text>
-                      <ExportButton name="relationships" rows={list} columns={[['Project', (r) => r.projectTitle], ['Repository', (r) => r.repositoryName], ['State', (r) => r.state]]} />
-                    </Group>
-                    <Table.ScrollContainer minWidth={680}>
-                      <Table verticalSpacing="sm">
-                        <Table.Thead><Table.Tr><Table.Th>Project</Table.Th><Table.Th>Repository</Table.Th><Table.Th>State</Table.Th><Table.Th>Why</Table.Th>{canEdit && <Table.Th>Decision</Table.Th>}</Table.Tr></Table.Thead>
-                        <Table.Tbody>
-                          {list.map((r) => {
-                            const change = (decision: Relationship['decision']) => decide.mutate({ projectId: r.projectId, repositoryId: r.repositoryId, decision });
-                            const name = `${r.projectTitle} and ${r.repositoryName}`;
-                            return (
-                              <Table.Tr key={`${r.projectId}-${r.repositoryId}`}>
-                                <Table.Td>{r.projectTitle}</Table.Td>
-                                <Table.Td>{r.repositoryName}</Table.Td>
-                                <Table.Td><Badge variant="light" color={stateColors[r.state]} miw="max-content">{r.state}</Badge></Table.Td>
-                                <Table.Td>{evidence(r)}{r.hasConflict && <Text size="xs" c="var(--state-warning)">Rejected here, but GitHub still shows it</Text>}</Table.Td>
-                                {canEdit && <Table.Td>
-                                  <Group gap="xs" wrap="nowrap">
-                                    {r.decision === 'None'
-                                      ? <>
-                                          {r.state === 'Inferred' && <Button size="compact-sm" variant="light" aria-label={`Confirm ${name}`} onClick={() => change('Confirmed')}>Confirm</Button>}
-                                          <Button size="compact-sm" variant="default" aria-label={`Reject ${name}`} onClick={() => change('Rejected')}>Reject</Button>
-                                        </>
-                                      : <Button size="compact-sm" variant="default" aria-label={`Undo the decision on ${name}`} onClick={() => change('None')}>Undo</Button>}
-                                  </Group>
-                                </Table.Td>}
-                              </Table.Tr>
-                            );
-                          })}
-                        </Table.Tbody>
-                      </Table>
-                    </Table.ScrollContainer>
-                  </>}
+                : <DataTable columns={columns} rows={rows} rowKey={(r) => `${r.projectId}-${r.repositoryId}`} state={filters.state} minWidth={760} clears={['q', 'project', 'repository']} count={{ total: all.length, one: 'relationship' }}
+                    search={(r) => { const p = projectOf.get(r.projectId), x = repositoryOf.get(r.repositoryId); return [r.projectTitle, r.repositoryName, r.state, evidence(r), r.hasConflict ? conflict : null,
+                      p?.organisation, p?.description, p && `#${p.number}`, x?.organisation, x?.description, x?.language, ...(x?.topics ?? [])]; }}
+                    exported={{ name: 'relationships', columns: [['Project', (r) => r.projectTitle], ['Repository', (r) => r.repositoryName], ['State', (r) => r.state], ['Why', evidence]] }} />}
             </>
           );
         }}

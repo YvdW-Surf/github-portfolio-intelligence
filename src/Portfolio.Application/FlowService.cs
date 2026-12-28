@@ -24,10 +24,11 @@ public sealed record CardHistoryView(long ProjectId, string ProjectTitle, bool I
 public sealed record WorkItemHistoryView(FlowItemView Item, WorkItemState State, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, IReadOnlyList<string> Labels, IReadOnlyList<CardHistoryView> Cards);
 
 /// <param name="LeftOut">Why the item does not count in the figure that was asked for. Empty when it counts.</param>
+/// <param name="Projects">Titles of the boards in the selection that the item is on, so that a search finds them.</param>
 /// <param name="AgeIsMinimum">The item was already in WIP when first seen: its age is at least this.</param>
 public sealed record FlowItemView(long WorkItemId, string Title, string? Url, string? Repository, string? Status, StatusCategory? Category, string WorkType,
     DateTimeOffset? CompletedAt, double? CycleDays, double? LeadDays, double? AgeDays, bool AgeIsMinimum, bool IsBlocked, double BlockedDays,
-    DataQuality Quality, bool CompletedInBulk, IReadOnlyList<string> UnmappedStatuses, LeftOut? LeftOut);
+    DataQuality Quality, bool CompletedInBulk, IReadOnlyList<string> UnmappedStatuses, LeftOut? LeftOut, IReadOnlyList<string> Labels, IReadOnlyList<string> Projects);
 
 /// <summary>The flow metrics of what a user may see. Calculated on request from status periods, mappings and rules.</summary>
 public class FlowService(IPortfolioDb db, TimeProvider clock)
@@ -54,10 +55,9 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         var issue = data.Issues.SingleOrDefault() ?? throw new RuleException("Work item not found.", RuleError.NotFound);
         var item = data.Evaluate(data.Mappings).Single();
         var set = new MappingSet(data.Mappings);
-        var ids = issue.Cards.Select(c => c.ProjectId).ToArray();
-        var titles = await db.Projects.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, ct);
+        var titles = await TitlesAsync([issue], ct);
         var now = data.Options.Now;
-        return new(View(item, now, item.CycleLeftOut), issue.State, issue.CreatedAt, issue.ClosedAt, issue.Labels,
+        return new(View(item, now, item.CycleLeftOut, titles), issue.State, issue.CreatedAt, issue.ClosedAt, issue.Labels,
             [.. issue.Cards.OrderByDescending(c => c.IsOpen).ThenBy(c => titles[c.ProjectId]).Select(c => new CardHistoryView(c.ProjectId, titles[c.ProjectId], c.IsOpen,
                 [.. c.Periods.OrderBy(p => p.StartedAt ?? DateTimeOffset.MinValue).Select(p =>
                 {
@@ -66,10 +66,18 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
                 })]))]);
     }
 
-    private static FlowItemView View(ItemFlow i, DateTimeOffset now, LeftOut? leftOut) =>
+    /// <summary>The issues hold only cards on boards the user may see, so no other title can come out.</summary>
+    private Task<Dictionary<long, string>> TitlesAsync(IEnumerable<FlowIssue> issues, CancellationToken ct)
+    {
+        var ids = issues.SelectMany(i => i.Cards).Select(c => c.ProjectId).Distinct().ToArray();
+        return db.Projects.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, ct);
+    }
+
+    private static FlowItemView View(ItemFlow i, DateTimeOffset now, LeftOut? leftOut, Dictionary<long, string> titles) =>
         new(i.Issue.WorkItemId, i.Issue.Title, i.Issue.Url, i.Issue.Repository, i.CurrentStatus, i.Category, i.WorkType,
             i.CompletedAt, i.CycleDays, i.LeadDays, i.AgeDays(now), i.InProgress && i.WipStart is null, i.IsBlocked, i.BlockedDays,
-            i.Quality, i.CompletedInBulk, i.UnmappedStatuses, leftOut);
+            i.Quality, i.CompletedInBulk, i.UnmappedStatuses, leftOut,
+            i.Issue.Labels, [.. i.Issue.Cards.Select(c => titles[c.ProjectId]).Distinct().Order()]);
 
     public async Task<IReadOnlyList<FlowItemView>> ItemsAsync(AccessScope scope, FlowFilter filter, FlowMetric metric, CancellationToken ct)
     {
@@ -93,8 +101,9 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
             FlowMetric.Unmapped => items.Where(i => i.UnmappedStatuses.Count > 0 && !i.IsExcluded).Select(i => (i, (LeftOut?)LeftOut.Unmapped)),
             _ => items.Where(i => i.IsExcluded).Select(i => (i, (LeftOut?)LeftOut.Excluded)),
         };
+        var titles = await TitlesAsync(data.Issues, ct);
         return [.. selected.OrderBy(x => x.Item2 is not null).ThenByDescending(x => x.i.CompletedAt ?? DateTimeOffset.MinValue).ThenByDescending(x => x.i.AgeDays(now) ?? 0)
-            .Select(x => View(x.i, now, x.Item2))];
+            .Select(x => View(x.i, now, x.Item2, titles))];
     }
 
     internal sealed record Loaded(IReadOnlyList<FlowIssue> Issues, List<StatusMapping> Mappings, FlowRules Rules, FlowOptions Options, DateOnly From, DateOnly To)
