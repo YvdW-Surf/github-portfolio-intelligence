@@ -58,7 +58,7 @@ Review the generated file before committing it.
 
 ## Organisation data
 
-Every query on organisation data must use `VisibleTo(scope)` **before** counting or adding up. It is the only place where access to private data is decided.
+Every query on organisation data must start from `VisibleProjects(scope)`, `VisibleRepositories(scope)` or `BoardItems(scope)`, **before** counting or adding up. `Visibility.cs` is the only place where access to private data is decided.
 
 ## Versions
 

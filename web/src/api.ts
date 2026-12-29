@@ -7,6 +7,7 @@ export type Session = Schemas['SessionView'];
 export type User = Schemas['UserView'];
 export type Role = Schemas['Role'];
 export type Organisation = Schemas['OrganisationView'];
+export type ProjectChoice = Schemas['ProjectChoice'];
 export type Setting = Schemas['SettingView'];
 export type Repository = Schemas['RepositoryView'];
 export type Project = Schemas['ProjectView'];

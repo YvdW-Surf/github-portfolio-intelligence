@@ -367,6 +367,10 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("include_private");
 
+                    b.Property<bool>("SelectedOnly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("selected_only");
+
                     b.HasKey("UserId", "OrganisationId")
                         .HasName("pk_organisation_access");
 
@@ -482,6 +486,29 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasDatabaseName("ix_project_organisation_id_number");
 
                     b.ToTable("project", (string)null);
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.ProjectAccess", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.Property<long>("OrganisationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("organisation_id");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_id");
+
+                    b.HasKey("UserId", "OrganisationId", "ProjectId")
+                        .HasName("pk_project_access");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_project_access_project_id");
+
+                    b.ToTable("project_access", (string)null);
                 });
 
             modelBuilder.Entity("Portfolio.Domain.ProjectItem", b =>
@@ -1605,6 +1632,23 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasConstraintName("fk_project_organisation_organisation_id");
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.ProjectAccess", b =>
+                {
+                    b.HasOne("Portfolio.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_access_projects_project_id");
+
+                    b.HasOne("Portfolio.Domain.OrganisationAccess", null)
+                        .WithMany("Projects")
+                        .HasForeignKey("UserId", "OrganisationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_access_organisation_access_user_id_organisation_id");
+                });
+
             modelBuilder.Entity("Portfolio.Domain.ProjectItem", b =>
                 {
                     b.HasOne("Portfolio.Domain.Project", null)
@@ -1805,6 +1849,11 @@ namespace Portfolio.Infrastructure.Migrations
             modelBuilder.Entity("Portfolio.Domain.AppUser", b =>
                 {
                     b.Navigation("Access");
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.OrganisationAccess", b =>
+                {
+                    b.Navigation("Projects");
                 });
 
             modelBuilder.Entity("Portfolio.Domain.Project", b =>

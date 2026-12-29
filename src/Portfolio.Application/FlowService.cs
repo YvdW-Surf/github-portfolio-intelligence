@@ -139,7 +139,7 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         var end = FlowMetrics.StartOf(to.AddDays(1), zone);
         var options = new FlowOptions(now, zone, FlowMetrics.StartOf(from, zone), end < now ? end : now, Setting(SettingCatalogue.ExcludeNotPlanned) == "true", int.Parse(Setting(SettingCatalogue.BulkSize)), int.Parse(Setting(SettingCatalogue.StalledDays)));
 
-        var projects = db.Projects.AsNoTracking().VisibleTo(scope).Where(p => p.MissingSince == null
+        var projects = db.VisibleProjects(scope).AsNoTracking().Where(p => p.MissingSince == null
             && (filter.Organisation == null || p.OrganisationId == filter.Organisation) && (filter.Project == null || p.Id == filter.Project));
         if (filter.Project is not null && !await projects.AnyAsync(ct)) throw new RuleException("Project not found.", RuleError.NotFound);
         var cards = await (from i in db.BoardItems(scope).AsNoTracking()

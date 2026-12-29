@@ -4,7 +4,7 @@ For everyone who reads the figures. Editors also find here how to give statuses 
 
 ## What you see
 
-You see only the organisations an administrator gave you access to, and private data only where you were given that too. Totals cover only what you may see. A public card from a private repository shows as "1 private item", without title or link.
+You see only the organisations an administrator gave you access to, and private data only where you were given that too. An administrator can also give you access to selected projects only; you then see those projects with all their cards, and the public repositories linked to them. Totals cover only what you may see. A public card from a private repository shows as "1 private item", without title or link.
 
 The figures are as fresh as the last synchronisation, which runs every day. The time of the last successful one is at the top of the page. When a synchronisation fails, the older data stays visible and the page says so.
 

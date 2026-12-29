@@ -231,7 +231,7 @@ export function ReportPage() {
     ['Last complete synchronisation', (r) => (r.lastSuccessfulSync ? formatDate(r.lastSuccessfulSync, true) : 'Never')],
     ['Last full check', (r) => (r.lastFullSync ? formatDate(r.lastFullSync, true) : 'Never')],
     ['Connected', (r) => (r.isConnected ? 'Yes' : 'No, data is kept but not refreshed')],
-    ['Private data', (r) => (r.includesPrivate ? 'Included' : 'Not visible to you')],
+    ['Private data', (r) => (r.selectedProjectsOnly ? 'Only the projects chosen for you' : r.includesPrivate ? 'Included' : 'Not visible to you')],
     ['Repositories', (r) => number(r.repositories)], ['of which private', (r) => number(r.privateRepositories)], ['of which archived', (r) => number(r.archivedRepositories)],
     ['of which forks', (r) => number(r.forks)], ['of which empty', (r) => number(r.emptyRepositories)],
     ['Projects', (r) => number(r.projects)], ['of which closed', (r) => number(r.closedProjects)],

@@ -15,8 +15,8 @@ public class RelationshipService(IPortfolioDb db, TimeProvider clock)
     public async Task<IReadOnlyList<RelationshipView>> ListAsync(AccessScope scope, CancellationToken ct)
     {
         var rows = await (from x in db.ProjectRepositories.AsNoTracking()
-                          join p in db.Projects.VisibleTo(scope) on x.ProjectId equals p.Id
-                          join r in db.Repositories.VisibleTo(scope) on x.RepositoryId equals r.Id
+                          join p in db.VisibleProjects(scope) on x.ProjectId equals p.Id
+                          join r in Related(scope) on x.RepositoryId equals r.Id
                           orderby p.Title, r.FullName
                           select new { x, p.Title, r.FullName }).ToListAsync(ct);
         return [.. from row in rows
@@ -27,10 +27,22 @@ public class RelationshipService(IPortfolioDb db, TimeProvider clock)
                        state == RelationshipState.Rejected && (x.IsLinked || x.ItemCount > 0))];
     }
 
+    /// <summary>
+    /// The visible repositories. An editor with chosen projects also keeps those with a rejected relationship that GitHub itself shows:
+    /// rejecting hides the repository, and without the row nobody with that access could undo it.
+    /// </summary>
+    private IQueryable<Repository> Related(AccessScope scope)
+    {
+        var (selected, chosen) = (scope.Selected.ToArray(), scope.Projects.ToArray());
+        var visible = db.VisibleRepositories(scope).Select(r => r.Id);
+        return db.Repositories.Where(r => visible.Contains(r.Id) || (selected.Contains(r.OrganisationId) && !r.IsPrivate
+            && db.ProjectRepositories.Any(x => x.RepositoryId == r.Id && chosen.Contains(x.ProjectId) && (x.IsLinked || x.ItemCount > 0))));
+    }
+
     /// <param name="decision">None returns to what GitHub shows.</param>
     public async Task DecideAsync(long actorId, AccessScope scope, long projectId, long repositoryId, RelationshipDecision decision, CancellationToken ct)
     {
-        if (!await db.Projects.VisibleTo(scope).AnyAsync(p => p.Id == projectId, ct) || !await db.Repositories.VisibleTo(scope).AnyAsync(r => r.Id == repositoryId, ct))
+        if (!await db.VisibleProjects(scope).AnyAsync(p => p.Id == projectId, ct) || !await Related(scope).AnyAsync(r => r.Id == repositoryId, ct))
             throw new RuleException("Project or repository not found.", RuleError.NotFound);
         await db.ExclusiveAsync(Lock, async () =>
         {

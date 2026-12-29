@@ -191,6 +191,26 @@ test('settings are saved, checked and recorded', async ({ browser }) => {
   await expect(admin.getByRole('cell', { name: 'User added: viewer-one' })).toBeVisible();
 });
 
+test('a viewer can be limited to selected projects', async ({ browser }) => {
+  const admin = await as(browser, 'first-admin');
+  await admin.getByRole('link', { name: 'Users' }).first().click();
+  await admin.getByRole('button', { name: 'Edit viewer-one' }).click();
+  await admin.getByLabel('Access to demo-organisation').selectOption('selected');
+  await admin.getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByText('Choose at least one project')).toBeVisible();
+  await admin.getByRole('group', { name: 'Projects of demo-organisation' }).getByLabel('Roadmap').check();
+  await admin.getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByRole('cell', { name: 'demo-organisation: 1 of 1 projects' })).toBeVisible();
+
+  const viewer = await as(browser, 'viewer-one');
+  await viewer.getByRole('link', { name: 'Projects', exact: true }).click();
+  await expect(viewer.getByRole('row', { name: /Roadmap/ })).toBeVisible();
+  await viewer.getByRole('link', { name: 'Repositories', exact: true }).click();
+  await expect(viewer.getByRole('row', { name: /gateway/ })).toBeVisible();
+  // Its suggested link was rejected, so it does not belong to the project.
+  await expect(viewer.getByRole('row', { name: /handbook/ })).toHaveCount(0);
+});
+
 test('removing access ends the session of that user', async ({ browser }) => {
   const viewer = await as(browser, 'viewer-one');
   await expect(viewer.getByRole('heading', { name: 'Portfolio' })).toBeVisible();

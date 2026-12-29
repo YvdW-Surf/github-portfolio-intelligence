@@ -25,7 +25,8 @@ public class SyncService(IPortfolioDb db, IGitHubTokenSource token, ISyncSignal 
         var neverComplete = syncs.Count(s => s is null);
         if (await db.SyncRuns.AsNoTracking().OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct) is not { } run) return new(token.IsConfigured, null, dataFrom, neverComplete);
         var messages = await db.SyncMessages.AsNoTracking().Where(m => m.SyncRunId == run.Id).OrderBy(m => m.Id).ToListAsync(ct);
-        var shown = messages.Where(m => m.OrganisationId is not { } o || (scope.Organisations.Contains(o) && (!m.IsPrivate || scope.WithPrivate.Contains(o)))).ToList();
+        // With chosen projects a message is always hidden, because it can name another project or repository.
+        var shown = messages.Where(m => m.OrganisationId is not { } o || (scope.Whole.Contains(o) && (!m.IsPrivate || scope.WithPrivate.Contains(o)))).ToList();
         var names = await db.Organisations.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.Login, ct);
         return new(token.IsConfigured, new(run.Id, run.State, run.Kind, run.IsFull, run.CreatedAt, run.FinishedAt, run.WaitingUntil, run.Organisations, run.Requests,
             [.. shown.Select(m => new SyncMessageView(m.OrganisationId is { } o ? names[o] : null, m.Subject, m.Message))], messages.Count - shown.Count), dataFrom, neverComplete);

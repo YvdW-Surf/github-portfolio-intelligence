@@ -124,6 +124,10 @@ State: built and tested with fixed examples, through the API and in the browser.
 - A status mapping can say whether development is finished in a status.
 - A list of items that need attention today, the time per column and the slowest deliveries. Scope change per sprint is recorded from the first sprint that starts after its installation.
 
+### Addition: access per project
+
+State: built and tested through the API and in the browser. An administrator can limit a user to selected projects of an organisation. See [AUTHENTICATION.md](AUTHENTICATION.md#give-people-access).
+
 ### Phase 10
 
 | Phase | Items | Done when | Depends on |

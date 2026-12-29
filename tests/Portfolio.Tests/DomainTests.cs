@@ -5,17 +5,17 @@ namespace Portfolio.Tests;
 
 public class DomainTests
 {
-    private sealed record Item(long OrganisationId, bool IsPrivate) : IOrganisationData;
-    private static readonly IQueryable<Item> Items = new[] { new Item(1, false), new Item(1, true), new Item(2, false), new Item(2, true) }.AsQueryable();
-
     [Fact]
-    public void Without_a_grant_nothing_is_visible() => Assert.Empty(Items.VisibleTo(AccessScope.From([])));
-
-    [Fact]
-    public void Private_data_needs_its_own_grant_per_organisation()
+    public void Chosen_projects_never_open_the_whole_organisation()
     {
-        var scope = AccessScope.From([new() { OrganisationId = 1 }, new() { OrganisationId = 2, IncludePrivate = true }]);
-        Assert.Equal([new(1, false), new(2, false), new(2, true)], Items.VisibleTo(scope));
+        // Even when the list is empty or the row says private.
+        var scope = AccessScope.From([new() { OrganisationId = 1 }, new() { OrganisationId = 2, IncludePrivate = true }, new() { OrganisationId = 3, SelectedOnly = true, IncludePrivate = true },
+            new() { OrganisationId = 4, SelectedOnly = true, Projects = { new() { OrganisationId = 4, ProjectId = 40 } } }]);
+        Assert.Equal([1, 2, 3, 4], scope.Organisations);
+        Assert.Equal([1, 2], scope.Whole);
+        Assert.Equal([2], scope.WithPrivate);
+        Assert.Equal([3, 4], scope.Selected);
+        Assert.Equal([40], scope.Projects);
     }
 
     [Fact]

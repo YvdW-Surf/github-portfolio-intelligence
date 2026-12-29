@@ -49,6 +49,14 @@ public class PortfolioDb(DbContextOptions<PortfolioDb> options) : DbContext(opti
             e.ToTable("organisation_access");
             e.HasKey(x => new { x.UserId, x.OrganisationId });
             e.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId);
+            e.HasMany(x => x.Projects).WithOne().HasForeignKey(x => new { x.UserId, x.OrganisationId });
+        });
+        b.Entity<ProjectAccess>(e =>
+        {
+            e.ToTable("project_access");
+            e.HasKey(x => new { x.UserId, x.OrganisationId, x.ProjectId });
+            e.HasIndex(x => x.ProjectId);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
         });
         b.Entity<Organisation>(e =>
         {
