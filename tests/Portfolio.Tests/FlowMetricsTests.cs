@@ -303,4 +303,28 @@ public class FlowMetricsTests
         Assert.Equal(1, report.WipPerWeek[^1].Count);
         Assert.Equal(0, report.WipPerWeek[0].Count);
     }
+
+    [Fact]
+    public void A_move_without_a_date_gives_no_completion_or_start_and_is_named()
+    {
+        FlowIssue Work() => Issue(Card(("To do", 0), ("In progress", 1), ("Done", 9)));
+        // Found done on day 9: done, but in no week, and without a cycle or lead time.
+        var done = Evaluate(WeeklyChangesTests.Undated(Work(), 2));
+        Assert.Equal((true, (DateTimeOffset?)null, LeftOut.UnknownCompletion, LeftOut.UnknownCompletion), (done.IsDone, done.CompletedAt, done.CycleLeftOut!.Value, done.LeadLeftOut!.Value));
+        var report = FlowMetrics.Report([done], Options);
+        Assert.Equal((0, 1, 0), (report.Completed, report.CompletionUnknown, report.Throughput.Sum(w => w.Count)));
+        // Named in the period in which it was found, not in the one in which the card came on the board.
+        Assert.Equal(0, FlowMetrics.Report([done], Options with { To = T0.AddDays(9) }).CompletionUnknown);
+        Assert.Equal(1, FlowMetrics.Report([done], Options with { From = T0.AddDays(9) }).CompletionUnknown);
+
+        // Found in progress on day 1: completed on a known day, after an unknown time.
+        var started = Evaluate(WeeklyChangesTests.Undated(Work(), 1));
+        Assert.Equal((T0.AddDays(9), LeftOut.UnknownStart), (started.CompletedAt!.Value, started.CycleLeftOut!.Value));
+        // Still in progress: its age is counted from the day it was found there, not from the day it came on the board.
+        var open = Evaluate(WeeklyChangesTests.Undated(Issue(Card(("To do", 0), ("In progress", 10))), 1));
+        Assert.Equal((30.0, null), (open.AgeDays(Now), open.WipStart));
+        // A move without a date in between leaves the cycle time, but not how it was spent.
+        var between = Evaluate(WeeklyChangesTests.Undated(Issue(Card(("In progress", 1), ("Delivered", 5), ("Done", 9))), 1));
+        Assert.Equal((8.0, LeftOut.UnknownStart), (between.CycleDays, between.EfficiencyLeftOut!.Value));
+    }
 }

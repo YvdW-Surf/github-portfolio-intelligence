@@ -59,7 +59,7 @@ public class QualityService(IPortfolioDb db, FlowService flow)
                 {
                     SprintStage.Development => (item.StartedAt, item.StartIsMinimum),
                     SprintStage.Delivered => (item.WaitingSince, item.DeliveredAt is null),
-                    SprintStage.Done => (item.DoneAt, false),
+                    SprintStage.Done => (item.DoneAt ?? item.DoneBy, item.DoneAt is null && item.DoneBy is not null),
                     _ => ((DateTimeOffset?)null, false),
                 };
                 cards.Add(new(issue.WorkItemId, project.Id, project.Title, organisations[project.OrganisationId], issue.Title, issue.Url, issue.Repository,

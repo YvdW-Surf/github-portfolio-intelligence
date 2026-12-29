@@ -7,7 +7,7 @@ import { client, unwrap, useChange, useRelationships, useRepositories, type Repo
 import { CiLabel, ErrorMessage, Loaded, Page, number, plural } from '../ui';
 import { ViewsMenu } from '../views';
 import { ChangesWidget } from './ChangesPage';
-import { FlowFilterBar, Figure, WeekChart, days, percent, qualityLabels, useFlowFilters } from './FlowPages';
+import { FlowFilterBar, Figure, WeekChart, days, percent, qualityLabels, undatedText, useFlowFilters } from './FlowPages';
 import { BandLabel, bandLabels, bandOf, useHealth, type HealthBand } from './HealthPages';
 
 type FlowView = Awaited<ReturnType<typeof loadFlow>>;
@@ -127,7 +127,7 @@ function widget(key: string, view: FlowView, filters: Filters, repositories: Rep
       <>
       <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
         <Figure label="In progress" value={number(r.inProgress)} to={items('InProgress')} detail={r.age.median !== null ? `Median age ${days(r.age.median)}` : 'Open items in a WIP status'} />
-        <Figure label="Completed" value={number(r.completed)} to={items('Completed')} detail={trend(r.completed, view.previous.completed, (n) => plural(n, 'item'), previous)} />
+        <Figure label="Completed" value={number(r.completed)} to={items('Completed')} detail={<>{trend(r.completed, view.previous.completed, (n) => plural(n, 'item'), previous)}{undatedText(r) && <><br />{undatedText(r)}</>}</>} />
         <Figure label="Median cycle time" value={days(r.cycleTime.median)} to={items('CycleTime')}
           detail={<>From {percent(r.cycleCoverage.share)} of items · {qualityLabels[r.cycleQuality]}<br />{trend(r.cycleTime.median, view.previous.medianCycleDays, days, previous)}</>} />
         <Figure label="Blocked" value={number(r.blocked)} to={items('Blocked')} detail={`${days(r.blockedDays)} blocked in total`} />

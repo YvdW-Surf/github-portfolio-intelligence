@@ -21,17 +21,10 @@ public sealed record CardChange(ChangeKind Kind, DateTimeOffset At, bool InBulk)
 /// <summary>What happened to a card in a period, by comparing where it was at the start with where it was at the end. Every kind occurs once at most.</summary>
 public static class WeeklyChanges
 {
-    /// <summary>
-    /// Whether a move that GitHub gave no date was made in a period that starts here. The application noticed it at a synchronisation, and
-    /// it was made after the one before, but not after GitHub's own date of the last change of the card.
-    /// </summary>
-    public static bool IsSince(DateTimeOffset from, DateTimeOffset? observedAfter, DateTimeOffset cardUpdatedAt) => observedAfter >= from && cardUpdatedAt >= from;
-
     /// <param name="to">Not included. A period that still runs counts until now.</param>
     /// <param name="targetDays">The suggested SLE for development, as it is today.</param>
     /// <param name="bulk">See <see cref="FlowMetrics.BulkChanges"/>.</param>
-    /// <param name="undated">Moves that were noticed at this moment, but may have been made before the period. They do not count.</param>
-    public static IReadOnlyList<CardChange> Of(SprintItem item, DateTimeOffset from, DateTimeOffset to, int? targetDays, DateTimeOffset now, ISet<(long Project, DateTimeOffset Moment)> bulk, IReadOnlySet<DateTimeOffset>? undated = null)
+    public static IReadOnlyList<CardChange> Of(SprintItem item, DateTimeOffset from, DateTimeOffset to, int? targetDays, DateTimeOffset now, ISet<(long Project, DateTimeOffset Moment)> bulk)
     {
         var end = to < now ? to : now;
         var stages = item.Stages;
@@ -40,7 +33,8 @@ public static class WeeklyChanges
         var until = stages.TakeWhile(s => s.Start < end).Count();
         // A card that came in with a move, such as straight into "In progress", was nowhere before. One that was first seen there may have been there for long.
         SprintStage Previous(int i) => i > 0 ? stages[i - 1].Stage : item.Visits[0].Start is null ? stages[0].Stage : SprintStage.Backlog;
-        var moves = Enumerable.Range(first, Math.Max(0, until - first)).Where(i => item.Visits[i].Start is { } at && undated?.Contains(at) != true && stages[i].Stage != Previous(i)).ToList();
+        // A move without a date does not count: it may have been made before the period.
+        var moves = Enumerable.Range(first, Math.Max(0, until - first)).Where(i => item.Visits[i].Start is not null && stages[i].Stage != Previous(i)).ToList();
 
         var changes = new List<CardChange>();
         void Add(ChangeKind kind, IEnumerable<int> at)

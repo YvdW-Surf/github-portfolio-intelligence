@@ -17,7 +17,7 @@ const stageLabels = { Backlog: 'Not started', Development: 'In development', Del
 /** The figures of a sprint that open a list of items. The key is in the address. */
 const lists = {
   started: 'Started', inProgress: 'Still in progress', carriedOver: 'Carried over', delivered: 'Delivered', done: 'Done', returned: 'Returned after delivery',
-  planned: 'Planned', plannedDelivered: 'Planned and delivered', unplanned: 'Delivered without being planned', scopeAtStart: 'In the sprint at the start', scopeAdded: 'Added during the sprint', scopeRemoved: 'Removed during the sprint', skippedDevelopment: 'Delivered without In progress', skippedDelivery: 'Done without Delivered',
+  planned: 'Planned', plannedDelivered: 'Planned and delivered', unplanned: 'Delivered without being planned', scopeAtStart: 'In the sprint at the start', scopeAdded: 'Added during the sprint', scopeRemoved: 'Removed during the sprint', skippedDevelopment: 'Delivered without In progress', skippedDelivery: 'Done without Delivered', undated: 'Moved, date not known',
 } as const;
 type ListKey = keyof typeof lists;
 
@@ -89,6 +89,7 @@ function Report({ view, state }: { view: SprintReport; state: State }) {
         In development: {statuses('Development').join(', ') || 'no column'}. Delivered: {statuses('Delivered').join(', ') || 'no column'}. Done: {statuses('Done').join(', ') || 'no column'}.
         {view.leftOut > 0 && ` ${plural(view.leftOut, 'issue')} left out: excluded, or with a status without a meaning.`}
       </Text>
+      {s.undated.length > 0 && <Text size="sm" c="dimmed">Not counted: {plural(s.undated.length, 'item')} found in another column, for which GitHub gives no date. They may have moved long before this sprint. <Anchor component={Link} to={link('undated')}>Show the items</Anchor></Text>}
       {statuses('Delivered').length === 0 && <Alert color="yellow">No column on this board counts as delivered, so delivery and both lead times stay empty. <Anchor component={Link} to={`/configuration?level=project:${view.projectId}`}>Set the statuses</Anchor></Alert>}
       {!sprints.at(-1)!.isRunning && <Alert color="yellow" title="No sprint is running">The latest iteration ended on {formatDate(sprints.at(-1)!.period.lastDay)}. Moves after that day are in no sprint, until the board gets a new iteration on GitHub. The charts of open work, the SLE and the forecast are up to date.</Alert>}
       <Attention view={view} state={scoped(state, 'now-')} />
@@ -151,7 +152,7 @@ function Scope({ sprint: s, items, link }: { sprint: SprintFigures; items: Map<n
     ['At the start', s.scopeAtStart, 'scopeAtStart'], ['Added later', s.scopeAdded, 'scopeAdded'], ['Removed', s.scopeRemoved, 'scopeRemoved'],
     [s.isRunning ? 'In the sprint now' : 'In the sprint at the end', [...s.scopeAtStart, ...s.scopeAdded].filter((i) => !removed.has(i))],
   ];
-  const isDelivered = (id: number) => { const at = moment(items.get(id)?.deliveredAt); return at !== null && at < moment(s.period.to)!; };
+  const isDelivered = (id: number) => { const at = moment(items.get(id)?.deliveredBy); return at !== null && at < moment(s.period.to)!; };
   return (
     <Card withBorder component="section" aria-labelledby="scope-title">
       <Title order={2} size="h4" id="scope-title">Scope change: {title(s)}</Title>
@@ -346,7 +347,7 @@ function Compared({ view }: { view: SprintReport }) {
     ['Development, median', (s) => days(s.development.median), (s) => s.development.median], ['Release, median', (s) => days(s.release.median), (s) => s.release.median], ['Within the SLE', (s) => percent(s.withinTarget), (s) => s.withinTarget]];
   const scope = (key: ListKey, label: string): Row => [label, (s) => (s.scope === 'Recorded' ? number(s[key].length) : '–'), (s) => (s.scope === 'Recorded' ? s[key].length : null)];
   const plans: Row[] = view.hasIterations ? [scope('scopeAtStart', 'At the start'), scope('scopeAdded', 'Added later'), scope('scopeRemoved', 'Removed'), size('planned'), ['Planned and delivered', (s) => `${number(s.plannedDelivered.length)} (${share(s.plannedDelivered.length, s.planned.length)})`, (s) => s.plannedDelivered.length], size('unplanned')] : [];
-  const quality: Row[] = [size('skippedDevelopment'), size('skippedDelivery'), ['Delivered in bulk', (s) => number(s.inBulk.length), (s) => s.inBulk.length],
+  const quality: Row[] = [size('skippedDevelopment'), size('skippedDelivery'), size('undated'), ['Delivered in bulk', (s) => number(s.inBulk.length), (s) => s.inBulk.length],
     ['Development time known', (s) => share(s.development.count, s.delivered.length), (s) => s.development.count], ['Release time known', (s) => share(s.release.count, s.done.length), (s) => s.release.count]];
   const table = (columns: Row[], width: number) => (
     <Table.ScrollContainer minWidth={width} mah={420}>

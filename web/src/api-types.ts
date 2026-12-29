@@ -777,6 +777,8 @@ export interface components {
             throughput: components["schemas"]["WeekCount"][];
             /** Format: int32 */
             completed: number;
+            /** Format: int32 */
+            completionUnknown: number;
             cycleTime: components["schemas"]["Statistics"];
             cycleCoverage: components["schemas"]["Coverage"];
             cycleQuality: components["schemas"]["MetricQuality"];
@@ -1278,6 +1280,7 @@ export interface components {
             scopeAtStart: number[];
             scopeAdded: number[];
             scopeRemoved: number[];
+            undated: number[];
         };
         SprintItemView: {
             /** Format: int64 */
@@ -1313,6 +1316,8 @@ export interface components {
             lastActivityAt: null | string;
             attention: components["schemas"]["AttentionReason"][];
             columnDays: (null | number)[];
+            /** Format: date-time */
+            deliveredBy: null | string;
         };
         SprintPeriod: {
             /** Format: int64 */

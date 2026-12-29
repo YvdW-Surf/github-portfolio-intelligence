@@ -244,4 +244,27 @@ public class SprintMetricsTests
         // The sprint was moved to a later date after its start was fixed.
         Assert.Equal(ScopeState.Pending, At(-1, 1));
     }
+
+    [Fact]
+    public void A_move_without_a_date_is_in_no_sprint_and_gives_no_lead_time()
+    {
+        SprintItem Found(long id, int step, params (string Status, double Day)[] steps) =>
+            SprintMetrics.Evaluate(WeeklyChangesTests.Undated(Item(id, steps)!.Issue, step), s => Map.GetValueOrDefault(StatusKeys.Of(s)), Columns, FlowRules.None, true)!;
+        var (done, delivered, started) = (Found(1, 2, ("In progress", 1), ("Delivered", 3), ("Done", 5)), Found(2, 1, ("In progress", 1), ("Delivered", 3)), Found(3, 1, ("Backlog", 1), ("In progress", 3)));
+        var report = Report([done, delivered, started], (1, 2));
+        var one = report.Sprints[0];
+        Assert.Equal([1, 2], one.Started);
+        Assert.Equal([1], one.Delivered);
+        Assert.Empty(one.Done);
+        Assert.Equal([1, 2, 3], one.Undated);
+        Assert.Empty(report.Sprints[1].Undated);
+        // It was delivered before the sprint ended, whatever the day.
+        Assert.Equal([2], one.PlannedDelivered);
+        Assert.Equal((2.0, null, null, T0.AddDays(5)), (done.DevelopmentDays, done.ReleaseDays, done.DoneAt, done.DoneBy));
+        Assert.Equal((null, null, T0.AddDays(3), T0.AddDays(3)), (delivered.DevelopmentDays, delivered.DeliveredAt, delivered.WaitingSince, delivered.DeliveredBy));
+        Assert.Equal((true, T0.AddDays(3)), (started.StartIsMinimum, started.StartedAt));
+        // The stay that ended with it has no known length. The one before does.
+        Assert.Equal((2.0, null), (done.DaysIn("in progress", Now), done.DaysIn("delivered", Now)));
+        Assert.Equal(0, report.Flow[^1].Done);
+    }
 }

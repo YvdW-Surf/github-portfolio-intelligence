@@ -13,8 +13,10 @@ public enum AttentionReason
     Stalled,
 }
 
-/// <summary>One stay in a column. The start is empty when the card was already there when first seen.</summary>
-public sealed record ColumnVisit(string Key, DateTimeOffset? Start, DateTimeOffset? End);
+/// <summary>One stay in a column. The start is empty when the card was already there when first seen, or when nothing shows the moment.</summary>
+/// <param name="EndIsKnown">False when the end is only the moment at which the next column was noticed.</param>
+/// <param name="NoticedAt">Instead of the start, when a move without a date was noticed.</param>
+public sealed record ColumnVisit(string Key, DateTimeOffset? Start, DateTimeOffset? End, bool EndIsKnown, DateTimeOffset? NoticedAt);
 
 /// <param name="Now">Items in the column at this moment. A delivered item is often closed on GitHub and still waits for its release, so there closed items count too.</param>
 /// <param name="Recent">Days in the column, of items that left it in the last six months.</param>
@@ -37,11 +39,20 @@ public sealed record SprintItem(FlowIssue Issue, string WorkType, string? Status
     IReadOnlyList<DateTimeOffset> ReturnedAt, bool SkippedDevelopment, bool SkippedDelivery, bool DeliveredInBulk, double? DevelopmentDays, double? ReleaseDays, DateTimeOffset? WaitingSince,
     IReadOnlyList<(DateTimeOffset Start, SprintStage Stage)> Stages, DateTimeOffset? MovedAt, bool MoveIsMinimum, bool IsBlocked, IReadOnlyList<ColumnVisit> Visits)
 {
-    /// <summary>All days in a column, over every visit. Empty when it was never there, or when a visit has no known start.</summary>
+    /// <summary>Delivered at this moment or before it: the delivery, or when the application noticed one without a date.</summary>
+    public DateTimeOffset? DeliveredBy { get; init; }
+    /// <summary>The same for done.</summary>
+    public DateTimeOffset? DoneBy { get; init; }
+
+    /// <summary>It was found in another stage in this period, while nothing shows when it moved there.</summary>
+    public bool HasUndatedMove(DateTimeOffset from, DateTimeOffset to) =>
+        Enumerable.Range(1, Stages.Count - 1).Any(i => Visits[i].NoticedAt is { } at && at >= from && at < to && Stages[i].Stage != Stages[i - 1].Stage);
+
+    /// <summary>All days in a column, over every visit. Empty when it was never there, or when the start or end of a visit is not known.</summary>
     public double? DaysIn(string key, DateTimeOffset now)
     {
         var visits = Visits.Where(v => v.Key == key).ToList();
-        return visits.Count == 0 || visits.Any(v => v.Start is null) ? null : visits.Sum(v => Math.Max(0, ((v.End ?? now) - v.Start!.Value).TotalDays));
+        return visits.Count == 0 || visits.Any(v => v.Start is null || !v.EndIsKnown) ? null : visits.Sum(v => Math.Max(0, ((v.End ?? now) - v.Start!.Value).TotalDays));
     }
 
     /// <summary>When the item left a column for the last time. Empty while it is there, and when it never was.</summary>
@@ -87,12 +98,13 @@ public sealed record SprintScope(ScopeState State, IReadOnlyList<long> AtStart, 
 /// <param name="Planned">In this iteration on the board at some moment after it began. Empty for a fixed period.</param>
 /// <param name="Unplanned">Delivered in this sprint without being planned in it.</param>
 /// <param name="Scope">Empty for a fixed period.</param>
+/// <param name="Undated">Found in another stage in this sprint, while nothing shows when they moved. They may have moved long before, so that move counts nowhere.</param>
 /// <param name="WithinTarget">Share of the measured deliveries that took no longer than the suggested development SLE.</param>
 public sealed record SprintFigures(SprintPeriod Period, bool IsRunning, IReadOnlyList<long> Started, IReadOnlyList<long> InProgress, IReadOnlyList<long> CarriedOver,
     IReadOnlyList<long> Delivered, IReadOnlyList<long> Done, IReadOnlyList<long> Returned, IReadOnlyList<long> Planned, IReadOnlyList<long> PlannedDelivered, IReadOnlyList<long> Unplanned,
     Statistics Development, Statistics Release, double? WithinTarget,
     IReadOnlyList<long> SkippedDevelopment, IReadOnlyList<long> SkippedDelivery, IReadOnlyList<long> InBulk,
-    ScopeState? Scope, IReadOnlyList<long> ScopeAtStart, IReadOnlyList<long> ScopeAdded, IReadOnlyList<long> ScopeRemoved);
+    ScopeState? Scope, IReadOnlyList<long> ScopeAtStart, IReadOnlyList<long> ScopeAdded, IReadOnlyList<long> ScopeRemoved, IReadOnlyList<long> Undated);
 
 /// <summary>"85% of the items take at most this many days", from past items.</summary>
 /// <param name="Days">Whole days, rounded up. Empty with fewer than 20 items.</param>
@@ -158,6 +170,7 @@ public static class SprintMetrics
 
         DateTimeOffset? Known(int? i) => i is { } index and >= 0 ? FlowMetrics.KnownStart(steps[index].Period) : null;
         DateTimeOffset? started = Known(startIndex), deliveredAt = Known(deliveredIndex), doneAt = Known(doneIndex);
+        DateTimeOffset? By(int? i) => Known(i) ?? (i is { } index && steps[index].Period is { StartIsUndated: true } noticed ? noticed.StartedAt : null);
         var skippedDevelopment = deliveredIndex is not null && startIndex < 0;
         var skippedDelivery = deliveredIndex is { } d && steps[d].Stage == SprintStage.Done;
         var returns = Enumerable.Range(1, last).Where(i => steps[i - 1].Stage >= SprintStage.Delivered && steps[i].Stage < SprintStage.Delivered).Select(i => Known(i)).OfType<DateTimeOffset>().ToList();
@@ -170,7 +183,8 @@ public static class SprintMetrics
             [.. steps.Select(x => (x.Period.StartedAt ?? issue.CreatedAt, x.Stage))],
             steps[last].Period.StartedAt, Known(last) is null,
             rules.IsBlocked(issue) || resolve(StatusKeys.Name(steps[last].Period.Status)!)?.Activity == FlowActivity.Blocked,
-            [.. steps.Select(x => new ColumnVisit(StatusKeys.Of(x.Period.Status!), FlowMetrics.KnownStart(x.Period), x.Period.EndedAt))]);
+            [.. steps.Select(x => new ColumnVisit(StatusKeys.Of(x.Period.Status!), FlowMetrics.KnownStart(x.Period), x.Period.EndedAt, !x.Period.EndIsUndated, x.Period.StartIsUndated ? x.Period.StartedAt : null))])
+        { DeliveredBy = By(deliveredIndex), DoneBy = By(doneIndex) };
     }
 
     /// <param name="planned">Items per iteration.</param>
@@ -196,11 +210,11 @@ public static class SprintMetrics
             var days = delivered.Select(i => i.DevelopmentDays).OfType<double>().ToList();
             return new SprintFigures(p, p.To > now, Ids(started), Ids(progress), Ids(progress.Where(i => i.StartIsMinimum || i.StartedAt < p.From)), Ids(delivered), Ids(done),
                 Ids(items.Where(i => i.ReturnedAt.Any(r => In(r)))), Ids(items.Where(i => inSprint.Contains(i.Issue.WorkItemId))),
-                Ids(items.Where(i => inSprint.Contains(i.Issue.WorkItemId) && i.DeliveredAt < p.To)), p.IterationId is null ? [] : Ids(delivered.Where(i => !inSprint.Contains(i.Issue.WorkItemId))),
+                Ids(items.Where(i => inSprint.Contains(i.Issue.WorkItemId) && i.DeliveredBy < p.To)), p.IterationId is null ? [] : Ids(delivered.Where(i => !inSprint.Contains(i.Issue.WorkItemId))),
                 Statistics.Of(days), Statistics.Of(done.Select(i => i.ReleaseDays).OfType<double>()),
                 development.Days is { } target && days.Count > 0 ? (double)days.Count(d => d <= target) / days.Count : null,
                 Ids(delivered.Where(i => i.SkippedDevelopment)), Ids(delivered.Where(i => i.SkippedDelivery)), Ids(delivered.Where(i => i.DeliveredInBulk)),
-                scope?.State, Known(scope?.AtStart), Known(scope?.Added), Known(scope?.Removed));
+                scope?.State, Known(scope?.AtStart), Known(scope?.Added), Known(scope?.Removed), Ids(items.Where(i => i.HasUndatedMove(p.From, p.To))));
         }).ToList();
 
         var length = periods.Count == 0 ? 14 : periods[^1].LastDay.DayNumber - periods[^1].FirstDay.DayNumber + 1;
@@ -294,7 +308,8 @@ public static class SprintMetrics
     {
         var first = FlowMetrics.WeekOf(now, zone).AddDays(-7 * 25);
         var begin = FlowMetrics.StartOf(first, zone);
-        var doneBefore = items.Where(i => i.StageAt(begin) == SprintStage.Done).Select(i => i.Issue.WorkItemId).ToHashSet();
+        // Done at an unknown moment is no work of these weeks either.
+        var doneBefore = items.Where(i => i.StageAt(begin) == SprintStage.Done || (i.DoneAt is null && i.DoneBy is not null)).Select(i => i.Issue.WorkItemId).ToHashSet();
         return [.. Enumerable.Range(0, 26).Select(n =>
         {
             var week = first.AddDays(7 * n);

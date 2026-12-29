@@ -23,6 +23,9 @@ public class WeeklyChangesTests
             seen && i == 0 ? DataQuality.Estimated : DataQuality.GitHubHistory)).ToList();
         return new(1, "Work", null, "acme/api", Monday.AddDays(-400), false, closed is null ? WorkItemState.Open : WorkItemState.Closed, closed is { } d ? Monday.AddDays(d) : null, null, null, [], [new FlowCard(1, 1, 1, true, periods)]);
     }
+    /// <summary>The move into this step was only noticed at that moment.</summary>
+    internal static FlowIssue Undated(FlowIssue issue, int step) => issue with { Cards = [.. issue.Cards.Select(c => c with { Periods = [.. c.Periods.Select((p, i) =>
+        i == step ? p with { StartIsKnown = false, Quality = DataQuality.Observed, StartIsUndated = true } : i == step - 1 ? p with { EndIsUndated = true } : p)] })] };
     private static SprintItem? Item(FlowIssue issue) => SprintMetrics.Evaluate(issue, Resolve, Columns, FlowRules.None, true);
 
     private static string Week(FlowIssue issue, int? target = null, double until = 7, params double[] bulk) =>
@@ -58,13 +61,16 @@ public class WeeklyChangesTests
     [Fact]
     public void A_move_without_a_date_counts_only_when_it_was_made_in_the_week()
     {
-        Assert.True(WeeklyChanges.IsSince(Monday, Monday, Monday.AddDays(1)));
-        Assert.False(WeeklyChanges.IsSince(Monday, Monday.AddDays(-1), Monday.AddDays(1)));
-        Assert.False(WeeklyChanges.IsSince(Monday, null, Monday.AddDays(1)));
+        bool Dated(double? after, double updated) => FlowMetrics.IsDated(Monday.AddDays(2), after is { } a ? Monday.AddDays(a) : null, Monday.AddDays(updated), TimeZoneInfo.Utc);
+        Assert.True(Dated(0, 1));
+        Assert.False(Dated(-1, 1));
+        Assert.False(Dated(null, 1));
         // The card itself was last changed before the week, so it cannot have moved in it.
-        Assert.False(WeeklyChanges.IsSince(Monday, Monday, Monday.AddDays(-300)));
-        var item = Item(Issue(false, null, ("Backlog", -5), ("In progress", 1), ("Delivered", 2)))!;
-        Assert.Equal([ChangeKind.Started], WeeklyChanges.Of(item, Monday, Monday.AddDays(7), null, Now, new HashSet<(long, DateTimeOffset)>(), new HashSet<DateTimeOffset> { Monday.AddDays(2) }).Select(c => c.Kind));
+        Assert.False(Dated(0, -300));
+        var issue = Undated(Issue(false, null, ("Backlog", -5), ("In progress", 1), ("Delivered", 2)), 2);
+        Assert.Equal("Started@1", Week(issue));
+        Assert.True(Item(issue)!.HasUndatedMove(Monday, Monday.AddDays(7)));
+        Assert.False(Item(issue)!.HasUndatedMove(Monday.AddDays(7), Monday.AddDays(14)));
     }
 
     [Fact]

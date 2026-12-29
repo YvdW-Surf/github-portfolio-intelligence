@@ -2066,6 +2066,7 @@
         "required": [
           "throughput",
           "completed",
+          "completionUnknown",
           "cycleTime",
           "cycleCoverage",
           "cycleQuality",
@@ -2096,6 +2097,10 @@
             }
           },
           "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completionUnknown": {
             "type": "integer",
             "format": "int32"
           },
@@ -3883,7 +3888,8 @@
           "scope",
           "scopeAtStart",
           "scopeAdded",
-          "scopeRemoved"
+          "scopeRemoved",
+          "undated"
         ],
         "type": "object",
         "properties": {
@@ -4020,6 +4026,13 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          "undated": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -4047,7 +4060,8 @@
           "movedIsMinimum",
           "lastActivityAt",
           "attention",
-          "columnDays"
+          "columnDays",
+          "deliveredBy"
         ],
         "type": "object",
         "properties": {
@@ -4175,6 +4189,13 @@
               ],
               "format": "double"
             }
+          },
+          "deliveredBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

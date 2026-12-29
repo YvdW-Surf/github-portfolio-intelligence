@@ -147,18 +147,26 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
                            join w in db.WorkItems on i.WorkItemId equals (long?)w.Id
                            where w.Kind == WorkItemKind.Issue && w.MissingSince == null && (workItemId == null || w.Id == workItemId)
                            // An archived card no longer counts as being on the board, like a card on a closed board.
-                           select new { CardId = i.Id, i.ProjectId, i.AddedAt, p.OrganisationId, IsOpen = !p.IsClosed && !i.IsArchived, Work = w }).ToListAsync(ct);
+                           select new { CardId = i.Id, i.ProjectId, i.AddedAt, i.UpdatedAt, p.OrganisationId, IsOpen = !p.IsClosed && !i.IsArchived, Work = w }).ToListAsync(ct);
         var periods = (await (from x in db.StatusPeriods.AsNoTracking()
                               join i in db.BoardItems(scope) on x.ProjectItemId equals i.Id
                               join p in projects on i.ProjectId equals p.Id
                               where workItemId == null || i.WorkItemId == workItemId
                               select x).ToListAsync(ct)).ToLookup(x => x.ProjectItemId);
+        // Moves that GitHub gave no date, and that cannot be placed in the week in which they were noticed.
+        var updated = cards.ToDictionary(c => c.CardId, c => c.UpdatedAt);
+        var undated = (await (from e in db.EventRecords.AsNoTracking()
+                              join i in db.BoardItems(scope) on e.ProjectItemId equals (long?)i.Id
+                              join p in projects on i.ProjectId equals p.Id
+                              where e.Source == EventSource.Observed && (workItemId == null || i.WorkItemId == workItemId)
+                              select new { CardId = i.Id, e.ObservedAt, e.ObservedAfter }).ToListAsync(ct))
+            .Where(e => updated.TryGetValue(e.CardId, out var at) && !FlowMetrics.IsDated(e.ObservedAt, e.ObservedAfter, at, zone)).Select(e => (e.CardId, (DateTimeOffset?)e.ObservedAt)).ToHashSet();
         var issues = cards.GroupBy(c => c.Work.Id).Select(g =>
         {
             var w = g.First().Work;
             return new FlowIssue(w.Id, w.Title, w.Url, w.RepositoryName, w.CreatedAt, w.CreatedAtUnreliable, w.State, w.ClosedAt, w.CloseReason, w.IssueType, w.Labels,
                 [.. g.Select(c => new FlowCard(c.CardId, c.ProjectId, c.OrganisationId, c.IsOpen,
-                    [.. periods[c.CardId].Select(x => new FlowPeriod(x.Status, x.StartedAt, x.EndedAt, x.StartIsKnown, x.Quality))], c.AddedAt))], w.UpdatedAt);
+                    [.. periods[c.CardId].Select(x => new FlowPeriod(x.Status, x.StartedAt, x.EndedAt, x.StartIsKnown, x.Quality, undated.Contains((c.CardId, x.StartedAt)), undated.Contains((c.CardId, x.EndedAt))))], c.AddedAt))], w.UpdatedAt);
         }).ToList();
         var mappings = await db.StatusMappings.AsNoTracking().ToListAsync(ct);
         var rules = new FlowRules(await db.ClassificationRules.AsNoTracking().ToListAsync(ct));

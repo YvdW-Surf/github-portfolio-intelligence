@@ -24,9 +24,12 @@ export const qualityLabels: Record<MetricQuality, string> = {
   GitHubHistory: 'From GitHub history', Observed: 'Partly observed between syncs', Estimated: 'Estimated', Incomplete: 'Incomplete: coverage below 70%', Unavailable: 'No usable items',
 };
 export const leftOutLabels: Record<LeftOut, string> = {
-  Unmapped: 'A status has no mapping', Excluded: 'Excluded', NeverInWip: 'Never in a WIP status', UnknownStart: 'Already in WIP when first seen',
-  UnknownCompletion: 'Already done when first seen', UnreliableCreation: 'Creation date was imported', NoActivity: 'Part of the time has no activity', SeveralBoards: 'On several boards',
+  Unmapped: 'A status has no mapping', Excluded: 'Excluded', NeverInWip: 'Never in a WIP status', UnknownStart: 'Date of a move into or within WIP not known',
+  UnknownCompletion: 'Completion date not known', UnreliableCreation: 'Creation date was imported', NoActivity: 'Part of the time has no activity', SeveralBoards: 'On several boards',
 };
+
+/** Items found done in the period that are not counted as completed, because GitHub gives no date. */
+export const undatedText = (r: { completionUnknown: number }) => (r.completionUnknown > 0 ? `and ${number(r.completionUnknown)} found done, with no known date` : '');
 
 export function CategoryLabel({ mapping }: { mapping: Mapping | null }) {
   if (!mapping?.category) return <Group gap={6} wrap="nowrap" c="var(--state-warning)"><IconQuestionMark size={16} aria-hidden /><Text size="sm" c="var(--state-warning)">Not mapped</Text></Group>;
@@ -138,7 +141,7 @@ export function FlowPage({ canEdit }: { canEdit: boolean }) {
               </Alert>
             )}
             <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }}>
-              <Figure label="Completed" value={number(r.completed)} to={items('Completed')} detail="Entered a done status and stayed there" />
+              <Figure label="Completed" value={number(r.completed)} to={items('Completed')} detail={undatedText(r) || 'Entered a done status and stayed there'} />
               <Figure label="Median cycle time" value={days(r.cycleTime.median)} to={items('CycleTime')}
                 detail={<>{r.cycleTime.median === null && r.cycleTime.count > 0 ? `Fewer than 5 items: see the list. ` : ''}From {percent(r.cycleCoverage.share)} of items · {qualityLabels[r.cycleQuality]}{r.cycleTime.p85 !== null ? ` · 85%: ${days(r.cycleTime.p85)}` : ''}{r.cycleTime.average !== null ? ` · average ${days(r.cycleTime.average)}` : ''}</>} />
               <Figure label="In progress" value={number(r.inProgress)} to={items('InProgress')} detail={r.age.median !== null ? `Median age ${days(r.age.median)}` : 'Open items in a WIP status'} />

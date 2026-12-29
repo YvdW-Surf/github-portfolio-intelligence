@@ -93,7 +93,17 @@ Project figures therefore do not add up to the portfolio figure. The interface e
 | Incomplete | Coverage is below 70% |
 | Unavailable | No usable items |
 
-**Coverage** is the share of completed items that could be used. An item that was already DONE when first seen has an unknown completion time; it counts against coverage only in the period in which it was first seen.
+**Coverage** is the share of completed items that could be used. An item that was already DONE when first seen, or that moved to DONE without a date, has an unknown completion time; it counts against coverage only in the period in which that was noticed.
+
+### Moves without a date
+
+**Decided on 2026-12-29.** GitHub does not record every move. The application then notices the new column at a synchronisation, and the move may have been made long before. The moment it was noticed stands for the move only when the move was certainly made in that week, from Monday to Sunday: the synchronisation before it was in the same week, and GitHub's own date of the last change of the card is not older than that week. Otherwise the move has no known date. This holds for every page:
+
+- The item is in its new status, but the move counts in no week and no sprint. Flow analytics, the sprint report and What changed name the number of items left out.
+- A cycle time, lead time or time in a column that begins or ends with such a move is left out. So these items do not count for an SLE or the forecast.
+- The age of open work is "at least" the days since it was noticed.
+- Charts of open work over time can only show such an item in its old column until the week in which it was noticed.
+- The date of the last change is the one GitHub gives now. When a card is edited later, a move that was left out for that reason alone can count after all.
 
 **Data quality** of a figure comes from the periods it uses, from the first entry into WIP to completion. An estimate before that, such as the status a card had when first seen, does not lower it. In the test, cycle time covered 358 of 574 items (**62%**), so it would be shown as Incomplete:
 
@@ -189,6 +199,7 @@ A status mapping can say otherwise, on any level: "After development" or "Still 
 | Development lead time | Started until delivered. Left out: items that skipped a step, or whose start is not known |
 | Release lead time | Delivered until done. Left out in the same cases |
 | Planned | In this iteration at some moment after the sprint began |
+| Moved, date not known | Found in another stage in the sprint, by a move without a date. See section 5 |
 | Unplanned | Delivered in the sprint without being planned in it |
 | Scope at the start | In the iteration at the first synchronisation after the first day of the sprint. Planning on that day is no change |
 | Added later | Came in after that, also when it left again |
@@ -221,7 +232,7 @@ A status mapping can say otherwise, on any level: "After development" or "Still 
 
 - A move between two columns of the same stage is no change.
 - A card that was already in a column when first seen did not move there. Without a known start, it is not in "Past the SLE".
-- **Moves without a date.** GitHub does not record every move. The application then notices the new column at a synchronisation. Such a move counts only when it was certainly made in this week: the synchronisation before it was in the week too, and GitHub's own date of the last change of the card is not older. The page names the number of cards left out for this reason.
+- **Moves without a date** count only when they were certainly made in this week. See section 5. The page names the number of cards left out for this reason.
 - **Bulk changes**, as in section 5, are counted apart from the other cards, and shown as one line. New cards count as bulk when that many are added within ten minutes.
 - The page does not show who moved a card, because the application shows no figures per person.
 

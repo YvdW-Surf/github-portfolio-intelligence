@@ -39,19 +39,10 @@ public class ChangeService(IPortfolioDb db, FlowService flow)
         var organisations = await db.Organisations.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.Login, ct);
         var boards = BoardFlow.All(data, projects).Select(b => (Board: b, Target: SprintMetrics.DevelopmentTarget(b.Items, now).Days)).ToList();
 
-        // Changes without a date from GitHub, in this week and the one before.
-        var (earliest, latest, ids) = (FlowMetrics.StartOf(monday.AddDays(-7), zone).ToUniversalTime(), FlowMetrics.StartOf(monday.AddDays(7), zone).ToUniversalTime(), projects.Select(p => p.Id).ToArray());
-        var observed = (await (from e in db.EventRecords.AsNoTracking()
-                               join i in db.BoardItems(scope) on e.ProjectItemId equals (long?)i.Id
-                               where e.Source == EventSource.Observed && ids.Contains(e.ProjectId) && e.ObservedAt >= earliest && e.ObservedAt < latest
-                               select new { CardId = i.Id, e.ObservedAt, e.ObservedAfter, i.UpdatedAt }).ToListAsync(ct)).ToLookup(e => e.CardId);
-        IReadOnlySet<DateTimeOffset> Undated(FlowIssue issue, DateTimeOffset from) =>
-            observed[issue.Cards[0].CardId].Where(e => !WeeklyChanges.IsSince(from, e.ObservedAfter, e.UpdatedAt)).Select(e => e.ObservedAt).ToHashSet();
-
         List<ChangedBoard> Week(DateOnly first)
         {
             var (from, to) = (FlowMetrics.StartOf(first, zone), FlowMetrics.StartOf(first.AddDays(7), zone));
-            return [.. boards.Select(b => new ChangedBoard(b.Board.Project.Id, b.Board.Project.Title, organisations[b.Board.Project.OrganisationId], b.Target, Cards(b.Board, b.Target, from, to, data, i => Undated(i, from)))).Where(b => b.Cards.Count > 0)];
+            return [.. boards.Select(b => new ChangedBoard(b.Board.Project.Id, b.Board.Project.Title, organisations[b.Board.Project.OrganisationId], b.Target, Cards(b.Board, b.Target, from, to, data))).Where(b => b.Cards.Count > 0)];
         }
         static int Count(IEnumerable<ChangedBoard> all, ChangeKind kind, bool inBulk) => all.SelectMany(b => b.Cards).Count(c => c.Changes.Any(x => x.Kind == kind && x.InBulk == inBulk));
 
@@ -59,13 +50,10 @@ public class ChangeService(IPortfolioDb db, FlowService flow)
         var start = FlowMetrics.StartOf(monday, zone);
         var changed = week.Select(b => b.ProjectId).ToHashSet();
         return new(monday, monday.AddDays(6), monday == thisWeek, [.. Enum.GetValues<ChangeKind>().Select(k => new ChangeCount(k, Count(week, k, false), Count(week, k, true), Count(before, k, false)))],
-            week, [.. projects.Where(p => !changed.Contains(p.Id)).Select(p => p.Title)], boards.Sum(b => b.Board.Items.Count(i => HasUndated(i, Undated(i.Issue, start), start))));
+            week, [.. projects.Where(p => !changed.Contains(p.Id)).Select(p => p.Title)], boards.Sum(b => b.Board.Items.Count(i => i.HasUndatedMove(start, FlowMetrics.StartOf(monday.AddDays(7), zone)))));
     }
 
-    private static bool HasUndated(SprintItem item, IReadOnlySet<DateTimeOffset> undated, DateTimeOffset from) =>
-        undated.Count > 0 && Enumerable.Range(1, item.Stages.Count - 1).Any(i => item.Stages[i].Start >= from && undated.Contains(item.Stages[i].Start) && item.Stages[i].Stage != item.Stages[i - 1].Stage);
-
-    private static List<ChangedCard> Cards(BoardFlow board, int? target, DateTimeOffset from, DateTimeOffset to, FlowService.Loaded data, Func<FlowIssue, IReadOnlySet<DateTimeOffset>> undated)
+    private static List<ChangedCard> Cards(BoardFlow board, int? target, DateTimeOffset from, DateTimeOffset to, FlowService.Loaded data)
     {
         var now = data.Options.Now;
         var items = board.Items.ToDictionary(i => i.Issue.WorkItemId);
@@ -77,7 +65,7 @@ public class ChangeService(IPortfolioDb db, FlowService flow)
         {
             var item = items.GetValueOrDefault(issue.WorkItemId);
             List<CardChange> changes = [.. added.TryGetValue(issue.WorkItemId, out var at) ? [new CardChange(ChangeKind.Added, at, together.Contains(at))] : Array.Empty<CardChange>(),
-                .. item is null ? [] : WeeklyChanges.Of(item, from, to, target, now, data.Bulk, undated(issue))];
+                .. item is null ? [] : WeeklyChanges.Of(item, from, to, target, now, data.Bulk)];
             string? StatusAt(DateTimeOffset moment) => issue.Cards[0].Periods.LastOrDefault(p => (p.StartedAt is null || p.StartedAt < moment) && (p.EndedAt is null || p.EndedAt >= moment))?.Status;
             return new ChangedCard(issue.WorkItemId, issue.Title, issue.Url, issue.Repository, item?.WorkType ?? data.Rules.WorkType(issue), issue.Labels, StatusAt(from), StatusAt(end), changes);
         }).Where(c => c.Changes.Count > 0).OrderByDescending(c => c.Changes.Max(x => x.At))];

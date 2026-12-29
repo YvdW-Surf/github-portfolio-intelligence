@@ -65,6 +65,12 @@ public sealed class WeekAndQualityTests(PostgresServer postgres) : DiscoveryTest
         (await Put(admin, "/api/statuses", new SaveStatuses(null, null, Usual))).EnsureSuccessStatusCode();
         var week = await Get<ChangesView>(admin, $"/api/changes?week={DateTime.UtcNow:yyyy-MM-dd}");
         Assert.Equal((1, 0), (week.Undated, week.Boards.Count));
+        // The same card in the other reports: done, but not in this week or sprint.
+        var report = (await Get<FlowView>(admin, $"/api/flow?project={(await Get<List<ProjectView>>(admin, "/api/projects")).Single(p => p.Title == "Roadmap").Id}")).Report;
+        // Two other cards were already done when first seen.
+        Assert.Equal((0, 3), (report.Completed, report.CompletionUnknown));
+        var sprint = (await Get<SprintReportView>(admin, $"/api/sprints?project={(await Get<List<ProjectView>>(admin, "/api/projects")).Single(p => p.Title == "Roadmap").Id}")).Report.Sprints[^1];
+        Assert.Equal((0, 0, 1), (sprint.Delivered.Count, sprint.Done.Count, sprint.Undated.Count));
         var card = (await Get<QualityView>(admin, "/api/data-quality")).Cards.Single(c => c.Repository == "acme/api");
         Assert.Equal(([QualityProblem.OpenInDone], true), (card.Problems.ToArray(), card.DaysAreMinimum), EqualityComparer<(QualityProblem[], bool)>.Create((a, b) => a.Item1.SequenceEqual(b.Item1) && a.Item2 == b.Item2));
     }

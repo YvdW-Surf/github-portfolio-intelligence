@@ -173,7 +173,7 @@ const flow = {
   from: '2026-09-28', to: '2026-12-21', isProjectLevel: false, previousFrom: '2026-07-06', previousTo: '2026-09-27',
   previous: { completed: 10, medianCycleDays: 11.2, cycleCoverage: 0.5, unmapped: 0 },
   report: {
-    throughput: [{ week: '2026-12-07', count: 3, inBulk: 0 }, { week: '2026-12-14', count: 12, inBulk: 10 }], completed: 15,
+    throughput: [{ week: '2026-12-07', count: 3, inBulk: 0 }, { week: '2026-12-14', count: 12, inBulk: 10 }], completed: 15, completionUnknown: 4,
     cycleTime: stats(9.2, 15), cycleCoverage: coverage(9, 15), cycleQuality: 'Incomplete', leadTime: stats(20, 15), leadCoverage: coverage(15, 15), leadQuality: 'GitHubHistory',
     inProgress: 4, wipPerWeek: [{ week: '2026-12-07', count: 5, inBulk: 0 }, { week: '2026-12-14', count: 4, inBulk: 0 }], age: stats(null, 4),
     blocked: 1, blockedDays: 6, workTypes: { Bug: 5, Unclassified: 10 }, flowEfficiency: 0.4, efficiencyCoverage: coverage(6, 15),
@@ -192,6 +192,7 @@ test('flow figures show coverage and quality, name unmapped statuses and open th
   expect(await screen.findByText(/^9[.,]2 days$/)).toBeTruthy();
   expect(screen.getByText(/From 60% of items · Incomplete/)).toBeTruthy();
   expect(screen.getByText(/Parking \(2\)/)).toBeTruthy();
+  expect(screen.getByText('and 4 found done, with no known date')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Map the statuses' }).getAttribute('href')).toBe('/configuration');
   expect(screen.getByRole('link', { name: /Median cycle time/ }).getAttribute('href')).toBe('/flow/items?metric=CycleTime');
   expect(screen.getByText(/Hatched: completed in a bulk change/)).toBeTruthy();
@@ -293,7 +294,7 @@ test('the portfolio page says where to look, compares with the period before, an
   expect(attention.textContent).toContain('1 repository with failing CI');
   expect(await within(attention).findByText('1 repository in poor health')).toBeTruthy();
   expect(screen.getByRole('link', { name: /2 items in progress/ }).getAttribute('href')).toBe('/flow/items?metric=Ageing');
-  expect(screen.getByText('Up 5 items from the period before')).toBeTruthy();
+  expect(screen.getByText(/^Up 5 items from the period before.*and 4 found done/)).toBeTruthy();
   expect((await screen.findByRole('link', { name: /^See the cards of / })).getAttribute('href')).toBe('/changes?week=2026-12-14');
   expect(screen.getByText(/Whole portfolio: /).textContent).toContain('Not counted: 1 fork.');
   expect(screen.getByText(/too few for a median|Median days from first WIP/)).toBeTruthy();
@@ -399,16 +400,16 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
   const none = { count: 0, median: null, average: null, p85: null, p95: null };
   const sprint = (id: number, firstDay: string, lastDay: string, isRunning: boolean, lists: object) => ({
     period: { iterationId: id, title: `Sprint ${id}`, firstDay, lastDay, from: `${firstDay}T00:00:00Z`, to: `${lastDay}T23:59:59Z` }, isRunning, started: [], inProgress: [], carriedOver: [], delivered: [], done: [], returned: [], planned: [], plannedDelivered: [], unplanned: [],
-    development: none, release: none, withinTarget: null, skippedDevelopment: [], skippedDelivery: [], inBulk: [], scope: 'NotRecorded', scopeAtStart: [], scopeAdded: [], scopeRemoved: [], ...lists });
+    development: none, release: none, withinTarget: null, skippedDevelopment: [], skippedDelivery: [], inBulk: [], scope: 'NotRecorded', scopeAtStart: [], scopeAdded: [], scopeRemoved: [], undated: [], ...lists });
   const item = (workItemId: number, title: string, stage: string, rest: object) => ({ workItemId, title, url: null, repository: 'acme/api', workType: 'Bug', status: stage === 'Delivered' ? 'Delivered' : 'In progress', stage, startedAt: '2026-12-02T09:00:00Z', deliveredAt: null, doneAt: null,
-    developmentDays: null, releaseDays: null, ageDays: 12, ageIsMinimum: false, sprints: 2, skippedDevelopment: false, skippedDelivery: false, labels: [], movedDays: 4, movedIsMinimum: false, lastActivityAt: null, attention: [], columnDays: [null, null, null, null], ...rest });
+    developmentDays: null, releaseDays: null, ageDays: 12, ageIsMinimum: false, sprints: 2, skippedDevelopment: false, skippedDelivery: false, labels: [], movedDays: 4, movedIsMinimum: false, lastActivityAt: null, attention: [], columnDays: [null, null, null, null], deliveredBy: null, ...rest });
   routes['GET /api/sprints'] = { body: { projectId: 2, title: 'Roadmap', hasIterations: true, leftOut: 3,
     statuses: [{ name: 'In progress', stage: 'Development' }, { name: 'Delivered', stage: 'Delivered' }, { name: 'In review', stage: 'Delivered' }, { name: 'Done', stage: 'Done' }],
     stalledDays: 7,
     columns: [{ name: 'In progress', stage: 'Development', now: 1, recent: { ...none, count: 30, median: 2.5, p85: 8 }, sprints: [{ ...none, count: 6, median: 4.4 }, none] }, { name: 'Delivered', stage: 'Delivered', now: 1, recent: { ...none, count: 3 }, sprints: [none, none] }],
     items: [item(7, 'Slow work', 'Development', { attention: ['PastTarget', 'Stalled'], movedDays: 11, lastActivityAt: '2026-12-19T09:00:00Z' }), item(9, 'Waiting for an answer', 'Development', { attention: ['Blocked'], ageDays: 30 }),
-      item(8, 'Shipped work', 'Delivered', { deliveredAt: '2026-12-05T09:00:00Z', developmentDays: 3, columnDays: [2, null, null, null] })],
-    report: { sprints: [sprint(1, '2026-11-30', '2026-12-13', false, { started: [7, 8], inProgress: [7], delivered: [8], planned: [7, 8], plannedDelivered: [8], scope: 'Recorded', scopeAtStart: [7], scopeAdded: [8, 9], scopeRemoved: [9] }), sprint(2, '2026-12-14', '2026-12-27', true, { inProgress: [7], carriedOver: [7] })],
+      item(8, 'Shipped work', 'Delivered', { deliveredAt: '2026-12-05T09:00:00Z', deliveredBy: '2026-12-05T09:00:00Z', developmentDays: 3, columnDays: [2, null, null, null] })],
+    report: { sprints: [sprint(1, '2026-11-30', '2026-12-13', false, { started: [7, 8], inProgress: [7], delivered: [8], planned: [7, 8], plannedDelivered: [8], scope: 'Recorded', scopeAtStart: [7], scopeAdded: [8, 9], scopeRemoved: [9] }), sprint(2, '2026-12-14', '2026-12-27', true, { inProgress: [7], carriedOver: [7], undated: [8] })],
       developmentTarget: { days: 9, median: 3.2, items: 40, months: 6 }, releaseTarget: { days: null, median: null, items: 4, months: 12 }, forecast: { days: 14, atLeast85: 5, atLeast50: 8, basedOnDays: 183 },
       flow: [{ week: '2026-12-14', development: 1, delivered: 1, done: 0 }, { week: '2026-12-21', development: 1, delivered: 1, done: 0 }] } } };
   open('/sprints');
@@ -418,6 +419,8 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
   expect(requests.some((r) => r.url.endsWith('/api/sprints?project=2'))).toBe(true);
   expect(screen.getByText(/Delivered: Delivered, In review\./)).toBeTruthy();
   expect(screen.getByText(/3 issues left out/)).toBeTruthy();
+  expect(screen.getByText(/Not counted: 1 item found in another column/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Show the items' }).getAttribute('href')).toContain('show=undated');
   expect(screen.getByText('0 items started this sprint, 1 carried over')).toBeTruthy();
   expect(screen.getByText('9 days')).toBeTruthy();
   expect(screen.getByText('5 items or more')).toBeTruthy();

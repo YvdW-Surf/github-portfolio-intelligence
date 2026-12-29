@@ -25,6 +25,7 @@ Every figure and every count is a link. It opens the items behind it, with the s
 ## Reading the figures
 
 - **Completed** means the item entered a status that means *done*, on every board it is on, and stayed there. Closing the issue alone does not count. Only issues count, not pull requests.
+- **No known date:** GitHub does not record the date of every move. Such an item is done, but it is not counted in a week or sprint, or in the times. The pages say how many there are.
 - **Cycle time** runs from the first time an item was in progress until it was done. The median is the main figure, because a few very long items would make an average misleading.
 - **From 62% of items** next to a figure says how many items it is based on. Items without a known start, or that skipped *in progress*, are not in it.
 - **Estimated** or **Incomplete** says how far the data can be trusted. [METRICS.md](METRICS.md) explains every rule.
