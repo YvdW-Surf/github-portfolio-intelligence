@@ -49,7 +49,8 @@ export function useFlowFilters() {
   return { get, set, query, keep };
 }
 
-export function FlowFilterBar({ filters }: { filters: ReturnType<typeof useFlowFilters> }) {
+/** Without a period, for a page that has its own. */
+export function FlowFilterBar({ filters, period = true }: { filters: ReturnType<typeof useFlowFilters>; period?: boolean }) {
   const organisations = useQuery({ queryKey: ['organisations'], queryFn: () => unwrap(client.GET('/api/organisations')) });
   const projects = useProjects();
   const login = organisations.data?.find((o) => String(o.id) === filters.get('organisation'))?.login;
@@ -60,8 +61,8 @@ export function FlowFilterBar({ filters }: { filters: ReturnType<typeof useFlowF
         data={[{ value: '', label: 'All organisations' }, ...(organisations.data ?? []).map((o) => ({ value: String(o.id), label: o.login }))]} />
       <NativeSelect label="Project" value={filters.get('project')} onChange={(e) => filters.set('project', e.currentTarget.value)}
         data={[{ value: '', label: 'All projects' }, ...choices.map((p) => ({ value: String(p.id), label: p.title }))]} />
-      <TextInput label="From" type="date" value={filters.get('from')} onChange={(e) => filters.set('from', e.currentTarget.value)} />
-      <TextInput label="To" type="date" value={filters.get('to')} onChange={(e) => filters.set('to', e.currentTarget.value)} />
+      {period && <TextInput label="From" type="date" value={filters.get('from')} onChange={(e) => filters.set('from', e.currentTarget.value)} />}
+      {period && <TextInput label="To" type="date" value={filters.get('to')} onChange={(e) => filters.set('to', e.currentTarget.value)} />}
     </Group>
   );
 }

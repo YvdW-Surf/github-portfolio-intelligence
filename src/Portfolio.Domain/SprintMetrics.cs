@@ -177,7 +177,7 @@ public static class SprintMetrics
     /// <param name="scopes">Per iteration, from <see cref="Scope"/>.</param>
     public static SprintReport Report(IReadOnlyList<SprintItem> items, IReadOnlyList<SprintPeriod> periods, ILookup<long, long> planned, DateTimeOffset now, TimeZoneInfo zone, IReadOnlyDictionary<long, SprintScope>? scopes = null)
     {
-        var development = Target(items, i => i.DevelopmentDays, i => i.DeliveredAt, now);
+        var development = DevelopmentTarget(items, now);
         var release = Target(items, i => i.ReleaseDays, i => i.DoneAt, now);
         // Items that do not count, such as excluded ones, are left out here too.
         var counted = items.Select(i => i.Issue.WorkItemId).ToHashSet();
@@ -254,6 +254,9 @@ public static class SprintMetrics
         })];
 
     private static IReadOnlyList<long> Ids(IEnumerable<SprintItem> items) => [.. items.Select(i => i.Issue.WorkItemId)];
+
+    /// <summary>The suggested SLE for development.</summary>
+    public static ServiceLevel DevelopmentTarget(IReadOnlyList<SprintItem> items, DateTimeOffset now) => Target(items, i => i.DevelopmentDays, i => i.DeliveredAt, now);
 
     /// <summary>The 85th percentile of six months, or of a year when six months hold fewer than 20 items.</summary>
     private static ServiceLevel Target(IReadOnlyList<SprintItem> items, Func<SprintItem, double?> days, Func<SprintItem, DateTimeOffset?> at, DateTimeOffset now)

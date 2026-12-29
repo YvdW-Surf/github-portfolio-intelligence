@@ -52,6 +52,8 @@ public static class Registration
         services.AddScoped<PortfolioQueries>();
         services.AddScoped<AuditQueries>();
         services.AddScoped<SprintService>();
+        services.AddScoped<ChangeService>();
+        services.AddScoped<QualityService>();
         services.AddScoped<FlowService>();
         services.AddScoped<FlowConfigurationService>();
         services.AddScoped<HealthService>();

@@ -36,12 +36,9 @@ public class SprintService(IPortfolioDb db, FlowService flow)
         var project = await db.Projects.AsNoTracking().Include(p => p.Statuses).SingleAsync(p => p.Id == projectId, ct);
         var (now, zone) = (data.Options.Now, data.Options.Zone);
 
-        var columns = project.Statuses.Where(s => s.IsCurrent).OrderBy(s => s.Position).ToList();
-        var mappings = new MappingSet(data.Mappings);
-        Mapping? Resolve(string status) => mappings.Resolve(projectId, project.OrganisationId, status)?.Mapping;
-        var delivered = new DeliveredStatuses([.. columns.Select(s => StatusKeys.Of(s.Name))]);
-        var bulk = FlowMetrics.BulkChanges(data.Issues, data.Options.BulkSize);
-        var items = data.Issues.Select(i => SprintMetrics.Evaluate(i, Resolve, delivered, data.Rules, data.Options.ExcludeClosedAsNotPlanned, bulk)).OfType<SprintItem>().ToList();
+        var board = BoardFlow.Of(data, project);
+        var (columns, delivered, items) = (board.Columns, board.Delivered, board.Items);
+        Mapping? Resolve(string status) => board.Resolve(status);
 
         // GitHub fills a new iteration field with three iterations. A board where no card was ever put in one does not work with them.
         var iterations = await db.ProjectIterations.AsNoTracking().Where(i => i.ProjectId == projectId && i.MissingSince == null && i.Days > 0).OrderBy(i => i.StartDate).ToListAsync(ct);

@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { client, unwrap, useChange, useRelationships, useRepositories, type Repository } from '../api';
 import { CiLabel, ErrorMessage, Loaded, Page, number, plural } from '../ui';
 import { ViewsMenu } from '../views';
+import { ChangesWidget } from './ChangesPage';
 import { FlowFilterBar, Figure, WeekChart, days, percent, qualityLabels, useFlowFilters } from './FlowPages';
 import { BandLabel, bandLabels, bandOf, useHealth, type HealthBand } from './HealthPages';
 
@@ -16,6 +17,7 @@ const loadFlow = (query: Filters['query']) => unwrap(client.GET('/api/flow', { p
 /** The widgets of the portfolio page, in their standard order. A personal layout can change the order and hide some. */
 const widgets: { key: string; title: string }[] = [
   { key: 'attention', title: 'Needs attention' },
+  { key: 'changes', title: 'What changed last week' },
   { key: 'figures', title: 'Key figures' },
   { key: 'throughput', title: 'Completed per week' },
   { key: 'wip', title: 'Work in progress over time' },
@@ -120,6 +122,7 @@ function widget(key: string, view: FlowView, filters: Filters, repositories: Rep
   const previous = 'the period before';
   switch (key) {
     case 'attention': return <Attention view={view} items={items} repositories={repositories} />;
+    case 'changes': return <ChangesWidget organisation={filters.query.organisation} project={filters.query.project} />;
     case 'figures': return (
       <>
       <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>

@@ -204,3 +204,39 @@ A status mapping can say otherwise, on any level: "After development" or "Still 
 - **Of which delivered**, in the scope table, counts items delivered before the end of the sprint, also those delivered before it began.
 - **Scope is not recorded** when the synchronisation that fixes the start came more than two days after the first day, or when the sprint began before the application recorded it. The page then says so instead of showing zero. Changes are seen at a synchronisation: a change that is undone before the next one is missed.
 - **What GitHub does not tell:** it keeps no history of the iteration of a card. The synchronisation records changes from the first run with this report. For sprints before that, a card that moved on to a later sprint is missing from Planned.
+
+## 9. What changed
+
+**Decided on 2026-12-29.** One week, from Monday to Sunday in the reporting time zone, for every open board. It uses the stages of the sprint report and only issues. The page compares the stage of a card at the start of the week with the stage at the end, or now while the week runs. A card counts at most once per kind, and on each board it is on.
+
+| Kind | Calculation |
+|---|---|
+| New on the board | Added to the board in the week, also without a status |
+| Started | Was in the backlog, and entered development in the week |
+| Delivered | Was not delivered at the start, and is at the end. The last delivery gives the date. Straight to DONE counts too |
+| Done | Was not DONE at the start, and is at the end |
+| Moved back | Ended in an earlier stage than it began in |
+| Moved and returned | Changed stage, and ended in the stage it began in |
+| Past the SLE | Reached the suggested SLE in the week while in development. The SLE is the one of today, also for earlier weeks |
+
+- A move between two columns of the same stage is no change.
+- A card that was already in a column when first seen did not move there. Without a known start, it is not in "Past the SLE".
+- **Moves without a date.** GitHub does not record every move. The application then notices the new column at a synchronisation. Such a move counts only when it was certainly made in this week: the synchronisation before it was in the week too, and GitHub's own date of the last change of the card is not older. The page names the number of cards left out for this reason.
+- **Bulk changes**, as in section 5, are counted apart from the other cards, and shown as one line. New cards count as bulk when that many are added within ten minutes.
+- The page does not show who moved a card, because the application shows no figures per person.
+
+## 10. The data quality page
+
+Every issue on an open board, except archived cards, excluded statuses and issues closed as not planned or duplicate.
+
+| Problem | When |
+|---|---|
+| Delivered for too long | More than 90 days since its delivery (a setting) and not DONE. Whether the issue is closed does not matter |
+| In development for too long | Open, and started more than 90 days ago (the same setting) |
+| Closed, but not delivered or done | Closed on GitHub, with a card in the backlog or in development |
+| Done, but still open | DONE on the board, open on GitHub |
+| No status | The card has no status now |
+| Status without a meaning | It is, or was, in a status without a mapping. Other problems are not checked then |
+| In development in an ended sprint | Open and in development, in an iteration that is over |
+
+**Boards without a current sprint** use iterations, but the newest one is over and cards moved after it. That is one message for the board; its cards are then not listed for the ended sprint.

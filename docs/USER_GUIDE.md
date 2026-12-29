@@ -46,6 +46,19 @@ Every figure and every count is a link. It opens the items behind it, with the s
 
 The line under the sprint choice names which columns count as in development, delivered and done. If that is wrong for a board, an editor can set it under **Configuration** on the level of that project: "After development" or "Still in development".
 
+## What changed
+
+**What changed** shows one week on all boards. It opens on the last full week; step to other weeks with the buttons beside the dates. The Portfolio page shows the same totals.
+
+- Select a total to see only those cards. A card is listed once per project, with everything that happened to it and its column before and after.
+- **Moved and returned** means that a card changed stage and ended the week where it began.
+- **Past the SLE** lists work that became older than the suggested SLE in that week.
+- Many cards moved in one go, such as a clean-up, are shown as one line and are not part of the totals.
+
+## Data quality
+
+**Data quality** lists cards that make the figures less reliable, such as work that has been in Delivered for more than 90 days. Select a number to list the cards behind it, then correct them on GitHub with the link at the end of the row. They leave the list after the next synchronisation. An administrator can change the 90 days under **Settings**.
+
 ## Filters, views and exports
 
 - **Search** looks through everything known about every item, also what no column shows: descriptions, topics, labels, board names, tags. Several words must all match, in any order.

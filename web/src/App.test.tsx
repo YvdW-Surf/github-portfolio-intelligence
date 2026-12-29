@@ -286,6 +286,7 @@ test('the portfolio page says where to look, compares with the period before, an
   routes['GET /api/layout'] = { body: { widgets: [] } };
   routes['GET /api/views'] = { body: [] };
   routes['PUT /api/layout'] = { body: { widgets: [] } };
+  routes['GET /api/changes'] = { body: changesView('2026-12-14') };
   open('/');
   const attention = await screen.findByRole('region', { name: 'Needs attention' });
   expect(attention.textContent).toContain('2 items in progress longer than 85% of completed work took');
@@ -293,6 +294,7 @@ test('the portfolio page says where to look, compares with the period before, an
   expect(await within(attention).findByText('1 repository in poor health')).toBeTruthy();
   expect(screen.getByRole('link', { name: /2 items in progress/ }).getAttribute('href')).toBe('/flow/items?metric=Ageing');
   expect(screen.getByText('Up 5 items from the period before')).toBeTruthy();
+  expect((await screen.findByRole('link', { name: /^See the cards of / })).getAttribute('href')).toBe('/changes?week=2026-12-14');
   expect(screen.getByText(/Whole portfolio: /).textContent).toContain('Not counted: 1 fork.');
   expect(screen.getByText(/too few for a median|Median days from first WIP/)).toBeTruthy();
 
@@ -302,7 +304,7 @@ test('the portfolio page says where to look, compares with the period before, an
   await userEvent.click(screen.getByRole('button', { name: 'Save layout' }));
   const put = requests.find((r) => r.method === 'PUT')!;
   const { widgets } = await put.json() as { widgets: { key: string; hidden: boolean }[] };
-  expect(widgets.map((w) => w.key)).toEqual(['attention', 'figures', 'throughput', 'wip', 'cycle', 'types', 'ci', 'health']);
+  expect(widgets.map((w) => w.key)).toEqual(['attention', 'changes', 'figures', 'throughput', 'wip', 'cycle', 'types', 'ci', 'health']);
   expect(widgets[0]).toEqual({ key: 'attention', hidden: true });
 });
 
@@ -460,4 +462,66 @@ test('the sprint report opens on the running sprint, lists the items behind a fi
   expect(list.queryByRole('link', { name: 'Slow work' })).toBeNull();
   expect(screen.getByRole('link', { name: /^Planned and delivered 1 of 2/ })).toBeTruthy();
   expect(screen.queryByText('No sprint is running')).toBeNull();
+});
+
+const changesView = (monday: string, extra: object = {}) => ({
+  monday, sunday: monday.slice(0, 8) + String(Number(monday.slice(8)) + 6).padStart(2, '0'), isRunning: false, quiet: ['Quiet board'], undated: 3,
+  totals: ['Added', 'Started', 'Delivered', 'Done', 'MovedBack', 'BackAndForth', 'PastTarget'].map((kind) => ({ kind, cards: kind === 'Delivered' ? 2 : 0, inBulk: kind === 'Done' ? 12 : 0, before: kind === 'Delivered' ? 5 : 0 })),
+  boards: [{ projectId: 4, title: 'Roadmap', organisation: 'acme', targetDays: 9, cards: [
+    changedCard(1, 'Login page', 'In progress', 'Delivered', [{ kind: 'Started', at: `${monday}T09:00:00Z`, inBulk: false }, { kind: 'Delivered', at: `${monday}T12:00:00Z`, inBulk: false }]),
+    changedCard(2, 'Search', 'In progress', 'Delivered', [{ kind: 'Delivered', at: `${monday}T12:00:00Z`, inBulk: false }]),
+    ...Array.from({ length: 12 }, (_, n) => changedCard(10 + n, `Old work ${n}`, 'Delivered', 'Done', [{ kind: 'Done', at: `${monday}T13:00:00Z`, inBulk: true }])),
+  ] }], ...extra });
+const changedCard = (workItemId: number, title: string, statusBefore: string | null, statusAfter: string, changes: object[]) => ({ workItemId, title, url: null, repository: 'acme/api', workType: 'Bug', labels: [], statusBefore, statusAfter, changes });
+
+test('a week shows its cards per project, folds a bulk change and opens other weeks', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/projects'] = { body: [] };
+  routes['GET /api/changes'] = { body: changesView('2026-12-14') };
+  open('/changes?project=4');
+  const board = within(await screen.findByRole('region', { name: 'Roadmap' }));
+  expect(board.getByRole('row', { name: /Login page acme\/api Started, Delivered In progress → Delivered/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Delivered 2 5 the week before' }).getAttribute('href')).toBe('/changes?week=2026-12-14&project=4&show=Delivered');
+  expect(screen.getByRole('link', { name: /^Done 0/ }).textContent).toContain('and 12 in bulk');
+  expect(screen.getByText('No changes: Quiet board.')).toBeTruthy();
+  expect(screen.getByText(/^Not counted: 3 cards found in another column/)).toBeTruthy();
+
+  // The bulk change is one line until it is opened.
+  expect(board.queryByText('Old work 0')).toBeNull();
+  expect(board.getByText(/^12 cards moved in bulk, now in Done on /)).toBeTruthy();
+  await userEvent.click(board.getByRole('button', { name: 'Show cards' }));
+  expect(board.getByText('Old work 0')).toBeTruthy();
+
+  await userEvent.click(screen.getByRole('link', { name: /^Started 0/ }));
+  expect(screen.getByText(/^Only: Started\. 1 card on 1 project\./)).toBeTruthy();
+  expect(screen.queryByText('Search')).toBeNull();
+  await userEvent.click(screen.getByRole('link', { name: 'Show all changes' }));
+  expect(screen.getByText('Search')).toBeTruthy();
+
+  routes['GET /api/changes'] = { body: changesView('2026-12-21', { isRunning: true, boards: [] }) };
+  await userEvent.click(screen.getByRole('button', { name: 'Week after' }));
+  expect(await screen.findByText('No card changed stage in this week.')).toBeTruthy();
+  expect(requests.at(-1)!.url).toContain('/api/changes?week=2026-12-21&project=4');
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Week after' }).disabled).toBe(true);
+});
+
+test('data quality counts problems per project and lists the cards behind a number', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  const card = (workItemId: number, projectId: number, title: string, problems: string[], rest: object = {}) => ({ workItemId, projectId, project: projectId === 4 ? 'Roadmap' : 'Platform', organisation: 'acme', title, url: 'https://github.test/i', repository: 'acme/api', status: 'Delivered',
+    isClosed: true, days: 120.6, daysAreMinimum: false, problems, unknownStatuses: [], labels: [], ...rest });
+  routes['GET /api/data-quality'] = { body: { longDays: 90,
+    boards: [{ projectId: 4, title: 'Roadmap', organisation: 'acme', url: 'https://github.test/4', cards: 30, sprintsEndedOn: '2026-11-21' }, { projectId: 5, title: 'Platform', organisation: 'acme', url: 'https://github.test/5', cards: 10, sprintsEndedOn: null }, { projectId: 6, title: 'Tidy', organisation: 'acme', url: 'https://github.test/6', cards: 3, sprintsEndedOn: null }],
+    cards: [card(1, 4, 'Forgotten release', ['LongDelivered']), card(2, 4, 'Never closed', ['OpenInDone'], { status: 'Done', isClosed: false, daysAreMinimum: true }), card(3, 5, 'Odd one', ['UnknownStatus'], { status: 'Parked', unknownStatuses: ['Parked'], days: null })] } };
+  open('/data-quality');
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Roadmap: the last iteration ended on .*2026/);
+  expect(screen.getByText('No problems found: Tidy.')).toBeTruthy();
+  const cards = within(screen.getByRole('region', { name: 'Cards to look at' }));
+  expect(cards.getByText('Status without a meaning: Parked')).toBeTruthy();
+  expect(cards.getByText('at least 120 days')).toBeTruthy();
+  await userEvent.click(screen.getByRole('link', { name: 'Delivered for over 90 days, Roadmap: 1' }));
+  expect(cards.getByRole('status').textContent).toBe('1 of 3 cards');
+  expect(cards.getByRole('link', { name: 'Open Forgotten release on GitHub' }).getAttribute('href')).toBe('https://github.test/i');
+  expect(cards.queryByText('Odd one')).toBeNull();
 });

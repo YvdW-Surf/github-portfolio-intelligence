@@ -4,7 +4,8 @@ namespace Portfolio.Domain;
 public sealed record FlowPeriod(string? Status, DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, bool StartIsKnown, DataQuality Quality);
 
 /// <param name="IsOpen">The board is open and the card is on it, not archived. A closed board or an archived card does not hold back completion at portfolio level.</param>
-public sealed record FlowCard(long CardId, long ProjectId, long OrganisationId, bool IsOpen, IReadOnlyList<FlowPeriod> Periods);
+/// <param name="AddedAt">When it was put on the board. Empty when GitHub does not say.</param>
+public sealed record FlowCard(long CardId, long ProjectId, long OrganisationId, bool IsOpen, IReadOnlyList<FlowPeriod> Periods, DateTimeOffset? AddedAt = null);
 
 public sealed record FlowIssue(long WorkItemId, string Title, string? Url, string? Repository, DateTimeOffset CreatedAt, bool CreatedAtUnreliable,
     WorkItemState State, DateTimeOffset? ClosedAt, string? CloseReason, string? IssueType, IReadOnlyList<string> Labels, IReadOnlyList<FlowCard> Cards, DateTimeOffset? UpdatedAt = null);
@@ -100,7 +101,7 @@ public sealed record FlowReport(
 public static class FlowMetrics
 {
     private static readonly string[] ClosedAsExcluded = ["NOT_PLANNED", "DUPLICATE"];
-    internal static bool IsClosedAsExcluded(FlowIssue issue) => issue.State == WorkItemState.Closed && issue.CloseReason is { } reason && ClosedAsExcluded.Contains(reason);
+    public static bool IsClosedAsExcluded(FlowIssue issue) => issue.State == WorkItemState.Closed && issue.CloseReason is { } reason && ClosedAsExcluded.Contains(reason);
 
     /// <param name="resolve">The mapping of a status on a card's board, or null when it has none.</param>
     /// <param name="bulk">Moments at which a card entered a status as part of a bulk change, per project.</param>
@@ -221,16 +222,20 @@ public static class FlowMetrics
         var entries = issues.SelectMany(i => i.Cards).SelectMany(c => c.Periods.Where(p => p.StartIsKnown && p.StartedAt is not null && StatusKeys.Name(p.Status) is not null)
             .Select(p => (c.ProjectId, Key: StatusKeys.Of(p.Status!), Moment: p.StartedAt!.Value)));
         foreach (var group in entries.GroupBy(e => (e.ProjectId, e.Key)))
-        {
-            var moments = group.Select(e => e.Moment).Order().ToArray();
-            for (int start = 0, end = 0; start < moments.Length; start++)
-            {
-                while (end < moments.Length && moments[end] - moments[start] <= FlowOptions.BulkWindow) end++;
-                if (end - start >= size)
-                    for (var i = start; i < end; i++) result.Add((group.Key.ProjectId, moments[i]));
-            }
-        }
+            foreach (var moment in Bulk(group.Select(e => e.Moment), size)) result.Add((group.Key.ProjectId, moment));
         return result;
+    }
+
+    /// <summary>The moments that lie close together with enough others.</summary>
+    public static IEnumerable<DateTimeOffset> Bulk(IEnumerable<DateTimeOffset> all, int size)
+    {
+        var moments = all.Order().ToArray();
+        for (int start = 0, end = 0; start < moments.Length; start++)
+        {
+            while (end < moments.Length && moments[end] - moments[start] <= FlowOptions.BulkWindow) end++;
+            if (end - start >= size)
+                for (var i = start; i < end; i++) yield return moments[i];
+        }
     }
 
     /// <summary>Monday of the week the moment falls in, in the reporting time zone.</summary>

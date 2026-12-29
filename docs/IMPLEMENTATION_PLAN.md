@@ -128,6 +128,12 @@ State: built and tested with fixed examples, through the API and in the browser.
 
 State: built and tested through the API and in the browser. An administrator can limit a user to selected projects of an organisation. See [AUTHENTICATION.md](AUTHENTICATION.md#give-people-access).
 
+### Addition: what changed and data quality
+
+State: built and tested with fixed examples, through the API and in the browser. Nothing new is stored: both pages use the status history and the stages of the sprint report. See [METRICS.md](METRICS.md#9-what-changed).
+
+- Left for later: work that became blocked. GitHub is not asked when a label was added, so only a blocked status has a date.
+
 ### Phase 10
 
 | Phase | Items | Done when | Depends on |
