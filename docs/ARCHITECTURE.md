@@ -170,9 +170,10 @@ Every metric response contains its value, the number of items used, the number l
 
 This matters here: 20 of 32 open projects are private, and the visible private SURFnet repositories hold the planning.
 
-- An administrator grants each user access **per organisation**: none, public data only, or public and private data. The default is none.
+- An administrator grants each user access **per organisation**: none, selected projects, public data only, or public and private data. The default is none.
 - The filter is applied in one place, before metrics are calculated. Totals therefore cover only what the user may see, and the page says so when something is left out.
 - A public board item from a private repository is shown as "1 private item", without title or link.
+- With selected projects, a user sees all cards of those projects and the public repositories with a confirmed link to them. Private repositories stay hidden, and so do synchronisation messages. Decided on 2026-12-29.
 - Exports follow the same rule.
 
 This is a manual grant, not a live copy of GitHub permissions. GitHub has an endpoint for checking a user's repository access, but no equivalent for private projects was found. Administrators must remove access when someone leaves.

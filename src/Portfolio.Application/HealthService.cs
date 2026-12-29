@@ -24,13 +24,13 @@ public class HealthService(IPortfolioDb db, TimeProvider clock)
 {
     public async Task<IReadOnlyList<RepositoryHealthView>> ListAsync(AccessScope scope, CancellationToken ct)
     {
-        var repositories = await db.Repositories.AsNoTracking().VisibleTo(scope).Where(r => r.MissingSince == null).ToListAsync(ct);
+        var repositories = await db.VisibleRepositories(scope).AsNoTracking().Where(r => r.MissingSince == null).ToListAsync(ct);
         return await ScoreAsync(scope, repositories, ct);
     }
 
     public async Task<RepositoryHealthView> SetRoleAsync(long actorId, AccessScope scope, long repositoryId, SetRepositoryRole body, CancellationToken ct)
     {
-        var repository = await db.Repositories.VisibleTo(scope).SingleOrDefaultAsync(r => r.Id == repositoryId, ct) ?? throw new RuleException("Repository not found.", RuleError.NotFound);
+        var repository = await db.VisibleRepositories(scope).SingleOrDefaultAsync(r => r.Id == repositoryId, ct) ?? throw new RuleException("Repository not found.", RuleError.NotFound);
         var old = repository.RoleSetBy is null ? null : repository.Role.ToString();
         if (body.Role is { } role)
         {
@@ -102,7 +102,7 @@ public class HealthService(IPortfolioDb db, TimeProvider clock)
                                   select new { RepositoryId = g.Key, At = g.Max(x => x.StartedAt) }).ToListAsync(ct)).ToDictionary(x => x.RepositoryId, x => x.At);
         var released = (await db.Releases.AsNoTracking().Where(r => ids.Contains(r.RepositoryId) && r.PublishedAt != null && !r.IsDraft && r.MissingSince == null)
             .Select(r => r.RepositoryId).Distinct().ToListAsync(ct)).ToHashSet();
-        var projects = db.Projects.VisibleTo(scope).Select(p => p.Id);
+        var projects = db.VisibleProjects(scope).Select(p => p.Id);
         var related = (await db.ProjectRepositories.AsNoTracking().Where(x => ids.Contains(x.RepositoryId) && projects.Contains(x.ProjectId)).ToListAsync(ct))
             .Where(x => ProjectRepository.StateOf(x.IsLinked, x.ItemCount, x.InferredReferences, x.Decision) == RelationshipState.Confirmed)
             .CountBy(x => x.RepositoryId).ToDictionary();
@@ -130,7 +130,7 @@ public class HealthService(IPortfolioDb db, TimeProvider clock)
         {
             if (!scope.Organisations.Contains(id)) throw new RuleException("Organisation not found.", RuleError.NotFound);
             var seesEverything = scope.WithPrivate.Contains(id);
-            if (edit && !seesEverything) throw new RuleException("Changing the organisation's health weights needs access to its private data, because they also apply to its private repositories.", RuleError.Forbidden);
+            if (edit && !seesEverything) throw new RuleException("Changing the organisation's health weights needs access to all its data, because they also apply to repositories you may not see.", RuleError.Forbidden);
             return (await db.Organisations.AsNoTracking().Where(o => o.Id == id).Select(o => o.Login).SingleAsync(ct), seesEverything);
         }
         if (edit && !isAdministrator) throw new RuleException("Only administrators change the weights for all organisations, because they also apply to organisations you may not see.", RuleError.Forbidden);

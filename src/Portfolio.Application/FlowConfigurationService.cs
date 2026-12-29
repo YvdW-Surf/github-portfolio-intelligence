@@ -39,7 +39,7 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
     public async Task<StatusLevelView> StatusesAsync(AccessScope scope, bool isAdministrator, long? organisationId, long? projectId, CancellationToken ct)
     {
         var (level, title, projectOrganisation, canEdit) = await LevelAsync(scope, isAdministrator, organisationId, projectId, edit: false, ct);
-        var projects = db.Projects.AsNoTracking().VisibleTo(scope).Where(p => p.MissingSince == null
+        var projects = db.VisibleProjects(scope).AsNoTracking().Where(p => p.MissingSince == null
             && (organisationId == null || p.OrganisationId == organisationId) && (projectId == null || p.Id == projectId));
         var onBoards = await projects.SelectMany(p => p.Statuses).Select(s => new { s.Name, s.IsCurrent }).ToListAsync(ct);
         var cards = db.BoardItems(scope).Where(i => projects.Any(p => p.Id == i.ProjectId));
@@ -104,7 +104,7 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
     public async Task<IReadOnlyList<RuleView>> RulesAsync(AccessScope scope, CancellationToken ct)
     {
         var organisations = scope.Organisations.ToArray();
-        var projects = db.Projects.VisibleTo(scope).Select(p => p.Id);
+        var projects = db.VisibleProjects(scope).Select(p => p.Id);
         return await db.ClassificationRules.AsNoTracking()
             .Where(r => r.ProjectId == null ? r.OrganisationId == null || organisations.Contains(r.OrganisationId.Value) : projects.Contains(r.ProjectId.Value))
             .OrderBy(r => r.Purpose).ThenBy(r => r.Priority).ThenBy(r => r.Id)
@@ -163,16 +163,16 @@ public class FlowConfigurationService(IPortfolioDb db, FlowService flow, TimePro
         if (organisationId is not null && projectId is not null) throw new RuleException("Choose an organisation or a project, not both.");
         if (projectId is not null)
         {
-            var project = await db.Projects.AsNoTracking().VisibleTo(scope).Where(p => p.Id == projectId).Select(p => new { p.Title, p.OrganisationId }).SingleOrDefaultAsync(ct)
+            var project = await db.VisibleProjects(scope).AsNoTracking().Where(p => p.Id == projectId).Select(p => new { p.Title, p.OrganisationId }).SingleOrDefaultAsync(ct)
                 ?? throw new RuleException("Project not found.", RuleError.NotFound);
             return (MappingLevel.Project, project.Title, project.OrganisationId, true);
         }
         if (organisationId is not null)
         {
             if (!scope.Organisations.Contains(organisationId.Value)) throw new RuleException("Organisation not found.", RuleError.NotFound);
-            // The organisation's level also applies to its private boards, so changing it needs access to those.
+            // The organisation's level applies to all its boards, so changing it needs access to all of them.
             var seesEverything = scope.WithPrivate.Contains(organisationId.Value);
-            if (edit && !seesEverything) throw new RuleException("Changing the organisation's mapping and rules needs access to its private data, because they also apply to its private boards. Choose a project instead.", RuleError.Forbidden);
+            if (edit && !seesEverything) throw new RuleException("Changing the organisation's mapping and rules needs access to all its data, because they also apply to boards you may not see. Choose a project instead.", RuleError.Forbidden);
             var login = await db.Organisations.AsNoTracking().Where(o => o.Id == organisationId).Select(o => o.Login).SingleAsync(ct);
             return (MappingLevel.Organisation, login, null, seesEverything);
         }

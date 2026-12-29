@@ -468,6 +468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProjectChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{id}": {
         parameters: {
             query?: never;
@@ -572,6 +588,7 @@ export interface components {
             /** Format: int64 */
             organisationId: number;
             includePrivate: boolean;
+            projects?: null | number[];
         };
         AddUser: {
             login: string;
@@ -859,6 +876,18 @@ export interface components {
             startIsKnown: boolean;
             quality: components["schemas"]["DataQuality"];
         };
+        ProjectChoice: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            organisationId: number;
+            /** Format: int32 */
+            number: number;
+            title: string;
+            isPrivate: boolean;
+            isClosed: boolean;
+            isMissing: boolean;
+        };
         ProjectView: {
             /** Format: int64 */
             id: number;
@@ -919,6 +948,7 @@ export interface components {
             organisation: string;
             isConnected: boolean;
             includesPrivate: boolean;
+            selectedProjectsOnly: boolean;
             /** Format: date-time */
             lastSuccessfulSync: null | string;
             /** Format: date-time */
@@ -2185,6 +2215,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserView"];
+                };
+            };
+        };
+    };
+    listProjectChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectChoice"][];
                 };
             };
         };

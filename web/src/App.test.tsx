@@ -11,7 +11,7 @@ let requests: Request[];
 
 beforeEach(() => {
   requests = [];
-  routes = { 'GET /api/organisations': { body: [] }, 'GET /api/admin/organisations': { body: [] }, 'GET /api/sync': { body: { isConfigured: true, latest: null, dataFrom: null, neverComplete: 0 } } };
+  routes = { 'GET /api/organisations': { body: [] }, 'GET /api/admin/organisations': { body: [] }, 'GET /api/admin/projects': { body: [] }, 'GET /api/sync': { body: { isConfigured: true, latest: null, dataFrom: null, neverComplete: 0 } } };
   vi.stubGlobal('fetch', async (request: Request) => {
     requests.push(request.clone());
     const reply = routes[`${request.method} ${new URL(request.url).pathname}`] ?? { status: 404, body: { title: 'Not found.' } };
@@ -96,6 +96,33 @@ test('a server error shows its reference and can be retried', async () => {
 const organisation = { id: 1, login: 'acme', lastSuccessfulSync: '2026-12-01T09:00:00Z', isConnected: true, countsInTotals: true };
 const repository = { id: 1, organisation: 'acme', name: 'api', description: null, url: 'https://github.test/api', isPrivate: false, language: 'C#', role: 'Code', isArchived: false, isEmpty: false, lastCommitAt: '2026-12-01T09:00:00Z',
   lastHumanCommitAt: null, openIssues: 1, openPullRequests: 0, latestRelease: null, latestReleaseAt: null, latestTag: 'v9', ci: 'Failing', projects: 0, missingSince: null, topics: [] as string[] };
+
+test('an administrator chooses the projects a user may see', async () => {
+  session('Administrator');
+  const project = (id: number, title: string, other = {}) => ({ id, organisationId: 1, number: id, title, isPrivate: false, isClosed: false, isMissing: false, ...other });
+  routes['GET /api/admin/organisations'] = { body: [organisation] };
+  routes['GET /api/admin/projects'] = { body: [project(4, 'Alpha'), project(12, 'Beta', { isPrivate: true }), project(6, 'Gamma', { isMissing: true }), project(7, 'Delta', { isClosed: true }), ...[20, 21, 22, 23, 24].map((n) => project(n, `Team ${n}`)), { ...project(30, 'Elsewhere'), organisationId: 2 }] };
+  routes['GET /api/admin/users'] = { body: [{ id: 2, login: 'robin', role: 'Viewer', isActive: true, lastSignInAt: null, access: [{ organisationId: 1, includePrivate: false, projects: [4] }] }] };
+  routes['PUT /api/admin/users/2/access'] = { status: 400, body: { title: 'Refused for this test.' } };
+  open('/admin/users');
+  expect(await screen.findByText('acme: 1 of 8 projects')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Edit robin' }));
+  const choice = within(await screen.findByRole('group', { name: 'Projects of acme' }));
+  expect((choice.getByLabelText('Alpha') as HTMLInputElement).checked).toBe(true);
+  expect(choice.getByLabelText('Delta (closed)')).toBeTruthy();
+  // Not a project of another organisation, nor one that left GitHub.
+  expect(choice.queryByLabelText(/Elsewhere|Gamma/)).toBeNull();
+  await userEvent.type(choice.getByLabelText('Find a project of acme'), 'private');
+  expect(choice.getAllByRole('checkbox')).toHaveLength(1);
+  await userEvent.click(choice.getByLabelText('Beta (private)'));
+  // Looking at another level does not lose the choice, also not of projects the search hides.
+  await userEvent.selectOptions(screen.getByLabelText('Access to acme'), 'private');
+  expect(screen.queryByRole('group', { name: 'Projects of acme' })).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText('Access to acme'), 'selected');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Refused for this test.')).toBeTruthy();
+  expect(await requests.find((r) => r.method === 'PUT')!.json()).toEqual({ access: [{ organisationId: 1, includePrivate: false, projects: [4, 12] }] });
+});
 
 test('filters come from the address and missing information is named, not left blank', async () => {
   session('Viewer');

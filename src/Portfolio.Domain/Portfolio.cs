@@ -3,7 +3,7 @@ namespace Portfolio.Domain;
 /// <summary>Code unless GitHub shows otherwise; an Editor can set it. Decides which health indicators apply. Infrastructure is only set by hand.</summary>
 public enum RepositoryRole { Code, Planning, Fork, Infrastructure }
 
-public class Repository : IOrganisationData
+public class Repository
 {
     public long Id { get; set; }
     public required string GitHubId { get; set; }
@@ -44,7 +44,7 @@ public class Repository : IOrganisationData
         isFork ? RepositoryRole.Fork : totalIssues > 0 && (isEmpty || language is null) ? RepositoryRole.Planning : RepositoryRole.Code;
 }
 
-public class Project : IOrganisationData
+public class Project
 {
     public long Id { get; set; }
     public required string GitHubId { get; set; }

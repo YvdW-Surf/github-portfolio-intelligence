@@ -124,6 +124,7 @@ public static class Endpoints
         var admin = api.MapGroup("/admin").RequireAuthorization(Authentication.AdministratorPolicy);
         admin.MapGet("/organisations", (IPortfolioDb db, CancellationToken ct) => Organisations(db.Organisations, ct)).WithName("listAllOrganisations");
         admin.MapGet("/users", (UserService users, CancellationToken ct) => users.ListAsync(ct)).WithName("listUsers");
+        admin.MapGet("/projects", (UserService users, CancellationToken ct) => users.ProjectChoicesAsync(ct)).WithName("listProjectChoices");
         admin.MapPost("/users", (AddUser body, HttpContext http, UserService users, CancellationToken ct) =>
             users.AddAsync(http.User.UserId(), body.Login, body.Role, ct)).WithName("addUser");
         admin.MapPut("/users/{id:long}", (long id, UpdateUser body, HttpContext http, UserService users, CancellationToken ct) =>

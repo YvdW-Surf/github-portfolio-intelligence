@@ -4,7 +4,10 @@ using Portfolio.Domain;
 
 namespace Portfolio.Application;
 
-public sealed record AccessGrant(long OrganisationId, bool IncludePrivate);
+/// <param name="Projects">Only these projects. Null means the whole organisation.</param>
+public sealed record AccessGrant(long OrganisationId, bool IncludePrivate, IReadOnlyList<long>? Projects = null);
+/// <summary>A project to choose for a user.</summary>
+public sealed record ProjectChoice(long Id, long OrganisationId, int Number, string Title, bool IsPrivate, bool IsClosed, bool IsMissing);
 public sealed record UserView(long Id, string Login, Role Role, bool IsActive, DateTimeOffset? LastSignInAt, IReadOnlyList<AccessGrant> Access);
 
 public class UserService(IPortfolioDb db, IGitHubUserLookup gitHub, TimeProvider clock)
@@ -35,7 +38,7 @@ public class UserService(IPortfolioDb db, IGitHubUserLookup gitHub, TimeProvider
         }, ct);
 
     public async Task<IReadOnlyList<UserView>> ListAsync(CancellationToken ct) =>
-        [.. (await db.Users.AsNoTracking().Include(u => u.Access).OrderBy(u => u.Login).ToListAsync(ct)).Select(View)];
+        [.. (await db.Users.AsNoTracking().Include(u => u.Access).ThenInclude(a => a.Projects).OrderBy(u => u.Login).ToListAsync(ct)).Select(View)];
 
     public async Task<UserView> AddAsync(long actorId, string login, Role role, CancellationToken ct)
     {
@@ -53,7 +56,7 @@ public class UserService(IPortfolioDb db, IGitHubUserLookup gitHub, TimeProvider
     public Task<UserView> UpdateAsync(long actorId, long userId, Role role, bool isActive, CancellationToken ct) =>
         db.ExclusiveAsync(AdministratorLock, async () =>
         {
-            var user = await db.Users.Include(u => u.Access).SingleOrDefaultAsync(u => u.Id == userId, ct) ?? throw new RuleException("User not found.", RuleError.NotFound);
+            var user = await db.Users.Include(u => u.Access).ThenInclude(a => a.Projects).SingleOrDefaultAsync(u => u.Id == userId, ct) ?? throw new RuleException("User not found.", RuleError.NotFound);
             var keepsAdministrator = role == Role.Administrator && isActive;
             if (!keepsAdministrator && !await db.Users.AnyAsync(u => u.Id != userId && u.Role == Role.Administrator && u.IsActive, ct))
                 throw new RuleException("At least one active administrator is required.", RuleError.Conflict);
@@ -64,33 +67,55 @@ public class UserService(IPortfolioDb db, IGitHubUserLookup gitHub, TimeProvider
             return View(user);
         }, ct);
 
+    /// <summary>
+    /// Every project of every organisation, for administrators only. They see the names of projects they have no access to themselves,
+    /// because they decide about them.
+    /// </summary>
+    public async Task<IReadOnlyList<ProjectChoice>> ProjectChoicesAsync(CancellationToken ct) =>
+        await db.Projects.AsNoTracking().OrderBy(p => p.Title).ThenBy(p => p.Id)
+            .Select(p => new ProjectChoice(p.Id, p.OrganisationId, p.Number, p.Title, p.IsPrivate, p.IsClosed, p.MissingSince != null)).ToListAsync(ct);
+
     public async Task<UserView> SetAccessAsync(long actorId, long userId, IReadOnlyList<AccessGrant> grants, CancellationToken ct)
     {
-        var user = await db.Users.Include(u => u.Access).SingleOrDefaultAsync(u => u.Id == userId, ct) ?? throw new RuleException("User not found.", RuleError.NotFound);
+        var user = await db.Users.Include(u => u.Access).ThenInclude(a => a.Projects).SingleOrDefaultAsync(u => u.Id == userId, ct) ?? throw new RuleException("User not found.", RuleError.NotFound);
         var ids = grants.Select(g => g.OrganisationId).ToArray();
         if (ids.Distinct().Count() != ids.Length) throw new RuleException("Each organisation can be listed only once.");
         if (await db.Organisations.CountAsync(o => ids.Contains(o.Id), ct) != ids.Length) throw new RuleException("One of the organisations does not exist.");
+        foreach (var grant in grants)
+            if (grant.Projects is { } chosen)
+            {
+                if (chosen.Count == 0) throw new RuleException("Choose at least one project, or give no access to the organisation.");
+                if (grant.IncludePrivate) throw new RuleException("Choose projects or all private data, not both.");
+                if (chosen.Distinct().Count() != chosen.Count) throw new RuleException("Each project can be listed only once.");
+                var wanted = chosen.ToArray();
+                if (await db.Projects.CountAsync(p => wanted.Contains(p.Id) && p.OrganisationId == grant.OrganisationId, ct) != wanted.Length) throw new RuleException("One of the projects does not exist in this organisation.");
+            }
         var old = View(user).Access;
         user.Access.RemoveAll(a => !ids.Contains(a.OrganisationId));
         foreach (var grant in grants)
         {
             var current = user.Access.SingleOrDefault(a => a.OrganisationId == grant.OrganisationId);
-            if (current is null) user.Access.Add(new OrganisationAccess { UserId = userId, OrganisationId = grant.OrganisationId, IncludePrivate = grant.IncludePrivate });
-            else current.IncludePrivate = grant.IncludePrivate;
+            if (current is null) user.Access.Add(current = new OrganisationAccess { UserId = userId, OrganisationId = grant.OrganisationId });
+            (current.IncludePrivate, current.SelectedOnly) = (grant.IncludePrivate, grant.Projects is not null);
+            var chosen = grant.Projects ?? [];
+            current.Projects.RemoveAll(p => !chosen.Contains(p.ProjectId));
+            foreach (var id in chosen.Except(current.Projects.Select(p => p.ProjectId)).ToList())
+                current.Projects.Add(new ProjectAccess { UserId = userId, OrganisationId = grant.OrganisationId, ProjectId = id });
         }
+        // Project names can be private and every administrator can read the audit log, so it holds only their numbers.
         Audit(actorId, "user.access", user.Login, old, View(user).Access);
         await db.SaveChangesAsync(ct);
         return View(user);
     }
 
     public async Task<AccessScope> ScopeAsync(long userId, CancellationToken ct) =>
-        AccessScope.From(await db.OrganisationAccess.AsNoTracking().Where(a => a.UserId == userId).ToListAsync(ct));
+        AccessScope.From(await db.OrganisationAccess.AsNoTracking().Include(a => a.Projects).Where(a => a.UserId == userId).ToListAsync(ct));
 
     private void Audit(long? actor, string action, string subject, object? before, object? after) =>
         db.AuditEntries.Add(AuditFactory.Create(clock, actor, action, subject, before, after));
 
     private static UserView View(AppUser u) =>
-        new(u.Id, u.Login, u.Role, u.IsActive, u.LastSignInAt, [.. u.Access.OrderBy(a => a.OrganisationId).Select(a => new AccessGrant(a.OrganisationId, a.IncludePrivate))]);
+        new(u.Id, u.Login, u.Role, u.IsActive, u.LastSignInAt, [.. u.Access.OrderBy(a => a.OrganisationId).Select(a => new AccessGrant(a.OrganisationId, a.IncludePrivate, a.SelectedOnly ? [.. a.Projects.Select(p => p.ProjectId).Order()] : null))]);
 }
 
 internal static class AuditFactory

@@ -182,6 +182,8 @@ erDiagram
 erDiagram
   app_user ||--o{ organisation_access : granted
   organisation ||--o{ organisation_access : grants
+  organisation_access ||--o{ project_access : "limited to"
+  project ||--o{ project_access : "chosen in"
   app_user ||--o{ saved_view : owns
   app_user ||--o{ audit_log : causes
   organisation |o--o{ status_mapping : overrides
@@ -204,6 +206,12 @@ erDiagram
     bigint user_id PK
     bigint organisation_id PK
     boolean include_private
+    boolean selected_only "only the projects in project_access"
+  }
+  project_access {
+    bigint user_id PK
+    bigint organisation_id PK
+    bigint project_id PK
   }
   saved_view {
     bigint id PK

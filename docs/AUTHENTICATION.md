@@ -39,7 +39,17 @@ Administrators add people under **Users**. Two things decide what someone can do
 | | Decides |
 |---|---|
 | **Role** | What they may do: Viewer, Editor or Administrator |
-| **Organisation access** | What they may see: nothing, public data, or public and private data |
+| **Organisation access** | What they may see: nothing, selected projects, public data, or public and private data |
+
+**Selected projects** shows only the projects you tick:
+
+- All cards of those projects, including cards from private repositories of the same organisation, so that everyone who sees a project sees the same figures.
+- The public repositories linked to them. A private repository gets no page of its own, and a repository without a link to one of the projects is hidden. A link appears by itself when GitHub shows it, or when the board holds an issue or pull request of the repository.
+- A shared repository shows all its figures, also from work for other projects.
+- New projects stay hidden until you tick them.
+- An editor can change the settings of these projects, but not those of the organisation. Such a change applies to everyone who sees the project.
+
+The list names every project, also private ones the administrator has no access to.
 
 - Administrators also need organisation access to see data. They can give it to themselves, and the audit log records it.
 - A changed role, or removed access, applies at the next request.

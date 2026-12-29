@@ -1094,6 +1094,29 @@
         }
       }
     },
+    "/api/admin/projects": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listProjectChoices",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectChoice"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/users/{id}": {
       "put": {
         "tags": [
@@ -1343,6 +1366,16 @@
           },
           "includePrivate": {
             "type": "boolean"
+          },
+          "projects": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -2464,6 +2497,44 @@
           }
         }
       },
+      "ProjectChoice": {
+        "required": [
+          "id",
+          "organisationId",
+          "number",
+          "title",
+          "isPrivate",
+          "isClosed",
+          "isMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "organisationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "isPrivate": {
+            "type": "boolean"
+          },
+          "isClosed": {
+            "type": "boolean"
+          },
+          "isMissing": {
+            "type": "boolean"
+          }
+        }
+      },
       "ProjectView": {
         "required": [
           "id",
@@ -2659,6 +2730,7 @@
           "organisation",
           "isConnected",
           "includesPrivate",
+          "selectedProjectsOnly",
           "lastSuccessfulSync",
           "lastFullSync",
           "cardsWithHistory",
@@ -2689,6 +2761,9 @@
             "type": "boolean"
           },
           "includesPrivate": {
+            "type": "boolean"
+          },
+          "selectedProjectsOnly": {
             "type": "boolean"
           },
           "lastSuccessfulSync": {

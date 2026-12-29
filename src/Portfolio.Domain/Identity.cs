@@ -21,6 +21,17 @@ public class OrganisationAccess
     public long UserId { get; set; }
     public long OrganisationId { get; set; }
     public bool IncludePrivate { get; set; }
+    /// <summary>Only the projects in the list. Its own field, so that an empty list never opens the whole organisation.</summary>
+    public bool SelectedOnly { get; set; }
+    public List<ProjectAccess> Projects { get; } = [];
+}
+
+/// <summary>A project chosen for a user. Part of the grant for its organisation, and removed with it.</summary>
+public class ProjectAccess
+{
+    public long UserId { get; set; }
+    public long OrganisationId { get; set; }
+    public long ProjectId { get; set; }
 }
 
 public class Organisation
