@@ -2,7 +2,7 @@ import { ActionIcon, Alert, AppShell, Badge, Box, Burger, Button, Card, Center, 
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBrandGithub, IconBuilding, IconChartLine, IconClipboardList, IconDeviceDesktop, IconFolders, IconGitFork, IconHistory, IconLayoutDashboard,
-  IconAdjustments, IconArrowsExchange, IconBinaryTree, IconLinkPlus, IconListCheck, IconLogout, IconMoon, IconRun, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
+  IconAdjustments, IconArrowsExchange, IconBinaryTree, IconTimeline, IconLinkPlus, IconListCheck, IconLogout, IconMoon, IconRun, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -22,6 +22,7 @@ import { MissingLinksPage } from './pages/MissingLinksPage';
 import { OrganisationsPage } from './pages/OrganisationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TicketsPage } from './pages/TicketsPage';
+import { TimelinePage } from './pages/TimelinePage';
 import { UsersPage } from './pages/UsersPage';
 import { Empty, ErrorMessage, Loaded, Page } from './ui';
 
@@ -37,6 +38,7 @@ const main = [
   { path: '/data-quality', label: 'Data quality', icon: IconListCheck, page: () => <QualityPage /> },
   { path: '/relationships', label: 'Relationships', icon: IconTopologyStar3, page: (canEdit: boolean) => <RelationshipsPage canEdit={canEdit} /> },
   { path: '/tickets', label: 'Ticket tree', icon: IconBinaryTree, page: () => <TicketsPage /> },
+  { path: '/timeline', label: 'Ticket timeline', icon: IconTimeline, page: () => <TimelinePage /> },
   { path: '/missing-links', label: 'Missing links', icon: IconLinkPlus, page: (canEdit: boolean) => <MissingLinksPage canEdit={canEdit} /> },
   { path: '/report', label: 'Discovery report', icon: IconClipboardList, page: () => <ReportPage /> },
 ];
@@ -105,7 +107,7 @@ function Frame({ user }: { user: SignedIn }) {
           <Group gap="xs" wrap="nowrap"><ThemeMenu /><AccountMenu user={user} /></Group>
         </Group>
       </AppShell.Header>
-      <AppShell.Navbar p="xs" aria-label="Main">
+      <AppShell.Navbar p="xs" aria-label="Main" style={{ overflowY: 'auto' }}>
         {main.map(link)}
         {canEdit && editing.map(link)}
         {isAdministrator && <><Text size="xs" c="dimmed" fw={600} mt="md" mb={4} px="sm">Administration</Text>{administration.map(link)}</>}

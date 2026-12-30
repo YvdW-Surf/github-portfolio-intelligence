@@ -163,6 +163,72 @@ public sealed class TicketTests(PostgresServer postgres) : DiscoveryTest(postgre
         Assert.Equal(["move  Servers to B", "Move servers to  A"], Assert.Single(view.SimilarEpics).Select(id => view.Tickets.Single(t => t.Id == id).Title));
     }
 
+    [Fact]
+    public async Task The_timeline_has_the_linked_tickets_and_the_chosen_ones()
+    {
+        await ConnectAsync();
+        GitHub.Links["I_1"] = ("I_9", []);
+        GitHub.Due["I_1"] = new(2027, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        await SyncAsync();
+        var other = await Db(d => d.WorkItems.Where(w => w.GitHubId == "I_2").Select(w => w.Id).SingleAsync(Ct));
+        var secret = await Db(d => d.WorkItems.Where(w => w.GitHubId == "I_9").Select(w => w.Id).SingleAsync(Ct));
+        var view = await Get<TimelineView>(admin, "/api/tickets/timeline");
+        Assert.Equal(2, view.Tickets.Count);
+        Assert.Equal(view.Tickets.Select(t => t.Id).Order(), view.Times.Select(t => t.Id).Order());
+        Assert.Equal(new DateOnly(2027, 2, 1), Assert.Single(view.Times, t => t.DueOn is not null).DueOn);
+        Assert.Equal(3, (await Get<TimelineView>(admin, $"/api/tickets/timeline?add={other}")).Tickets.Count);
+        // The milestone is gone.
+        GitHub.Due.Clear();
+        await SyncAsync();
+        Assert.All((await Get<TimelineView>(admin, "/api/tickets/timeline")).Times, t => Assert.Null(t.DueOn));
+
+        var (_, viewer) = await app.UserAsync(admin, "viewer-one", Role.Viewer);
+        await GrantAsync("viewer-one", new AccessGrant(acme, false));
+        var seen = await Get<TimelineView>(viewer, $"/api/tickets/timeline?add={secret}&add={other}");
+        Assert.Equal((other, other), (Assert.Single(seen.Tickets).Id, Assert.Single(seen.Times).Id));
+
+        async Task<string[]> Find(HttpClient client, string q) => [.. (await Get<List<FoundTicket>>(client, "/api/tickets/find?q=" + Uri.EscapeDataString(q))).Select(t => $"{t.Repository}#{t.Number}")];
+        Assert.Equal(["acme/secret#1"], await Find(admin, "TITLE hidden"));
+        Assert.Empty(await Find(viewer, "hidden"));
+        // Open ones first, but the asked number before those.
+        Assert.Equal(["acme/api#1", "acme/api#2"], await Find(viewer, "acme/api"));
+        Assert.Equal(["acme/api#2"], await Find(viewer, "api#2"));
+        Assert.Empty(await Find(viewer, " "));
+    }
+
+    private static readonly DateTimeOffset T0 = new(2026, 11, 2, 9, 0, 0, TimeSpan.Zero);
+    private static FlowPeriod Period(string status, int from, int? to, bool known = true) => new(status, T0.AddDays(from), to is { } t ? T0.AddDays(t) : null, known, known ? DataQuality.GitHubHistory : DataQuality.Estimated);
+
+    private static TicketTime TimeOf(WorkItemState state, int? closed, params FlowPeriod[] periods)
+    {
+        var ticket = new WorkItem { Id = 7, GitHubId = "I_7", State = state, ClosedAt = closed is { } c ? T0.AddDays(c) : null, DueOn = new(2027, 1, 1) };
+        if (periods.Length == 0) return TicketTime.Of(ticket, null);
+        Mapping? Resolve(FlowCard _, string s) => s switch { "To do" => new(StatusCategory.ToDo, null), "Doing" => new(StatusCategory.Wip, FlowActivity.Active), "Done" => new(StatusCategory.Done, null), _ => null };
+        var issue = new FlowIssue(7, "Title", null, null, T0, false, state, ticket.ClosedAt, null, null, [], [new(1, 1, 1, true, periods)]);
+        return TicketTime.Of(ticket, FlowMetrics.Evaluate(issue, Resolve, new([]), new(T0.AddDays(50), TimeZoneInfo.Utc, T0, T0.AddDays(50))));
+    }
+
+    [Fact]
+    public void The_time_of_a_ticket_follows_its_moves()
+    {
+        static (double?, bool, double?, bool, TicketEnd?) Days(TicketTime t) => ((t.StartedAt - T0)?.TotalDays, t.StartIsKnown, (t.EndedAt - T0)?.TotalDays, t.EndIsKnown, t.End);
+        Assert.Equal((null, false, null, false, null), Days(TimeOf(WorkItemState.Open, null, Period("To do", 0, null))));
+        Assert.Equal((3, true, null, false, null), Days(TimeOf(WorkItemState.Open, null, Period("To do", 0, 3), Period("Doing", 3, null))));
+        Assert.Equal((3, true, 9, true, TicketEnd.Done), Days(TimeOf(WorkItemState.Open, null, Period("Doing", 3, 9), Period("Done", 9, null))));
+        // Closing alone is not done.
+        Assert.Equal((3, true, 12, true, TicketEnd.Closed), Days(TimeOf(WorkItemState.Closed, 12, Period("Doing", 3, null))));
+        Assert.Equal((3, true, 8, true, TicketEnd.Paused), Days(TimeOf(WorkItemState.Open, null, Period("Doing", 3, 5), Period("To do", 5, 6), Period("Doing", 6, 8), Period("To do", 8, null))));
+        // First seen in progress, or after a status without a meaning: it started then or earlier.
+        Assert.Equal((0, false, null, false, null), Days(TimeOf(WorkItemState.Open, null, Period("Doing", 0, null, known: false))));
+        Assert.Equal((4, false, null, false, null), Days(TimeOf(WorkItemState.Open, null, Period("Strange", 0, 4), Period("Doing", 4, null))));
+        Assert.Equal((null, false, 0, false, TicketEnd.Done), Days(TimeOf(WorkItemState.Closed, 1, Period("Done", 0, null, known: false))));
+        // On no board only the closing is known.
+        Assert.Equal((null, false, 5, true, TicketEnd.Closed), Days(TimeOf(WorkItemState.Closed, 5)));
+        Assert.Equal((null, false, null, false, null), Days(TimeOf(WorkItemState.Open, null)));
+        Assert.Null(TimeOf(WorkItemState.Closed, 5).DueOn);
+        Assert.NotNull(TimeOf(WorkItemState.Open, null).DueOn);
+    }
+
     [Theory]
     [InlineData("- [ ] #12", "acme/api#12")]
     [InlineData("  * [X] Do Other/Repo.js#3 and #4", "other/repo.js#3")]

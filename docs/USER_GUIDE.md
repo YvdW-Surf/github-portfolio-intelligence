@@ -83,6 +83,26 @@ The line under the sprint choice names which columns count as in development, de
 
 The links come from GitHub: **sub-issues** for the tree and **blocked by** for waiting. Change them there; they appear here after the next synchronisation. Links to tickets you may not see are left out, without a mention.
 
+## Ticket timeline
+
+**Ticket timeline** shows when the work on tickets started and ended. It starts with all open tickets that have tickets below them.
+
+- Choose what to see under **Tickets**: all open trees, one tree, the tickets that wait for each other, or only tickets that you add yourself. **Timeline** in the panel of the ticket tree opens the same tree here.
+- **Add a ticket** finds any ticket by its name or number, such as `api#12`, also one without links. The cross behind a name takes it off the timeline. This changes only your view. Save it under **Views** to keep it.
+- Switch between weeks, months and quarters, and move with the arrows. The vertical line is today.
+
+| You see | It means |
+|---|---|
+| A bar | From the first status in progress until done. Its colour is the current stage, as in the ticket tree |
+| A thin bar | A ticket with tickets below it: from the first start below it until the last end |
+| A bar without a rounded end | Still in progress |
+| A dotted left side | It started then or earlier; the exact day is not known |
+| A dashed box at today | Open, without dates: not started, or nothing shows when |
+| A red arrow | The ticket at its point waits for the other one. Grey when it no longer has to. A ticket outside the visible period has its end of the arrow at the edge |
+| A diamond | The due date of the milestone on GitHub |
+
+A bar ends when the ticket is done, when it is closed without being done, or when it goes back to the backlog; the panel says which. Start and end follow the same rules as **Flow analytics**. The timeline shows what happened. The only date in the future is that of a milestone; the application does not read planned dates from boards.
+
 ## Missing links
 
 **Missing links** lists relationships that people wrote in open tickets but did not make a link on GitHub. These are suggestions; the application never changes a ticket.

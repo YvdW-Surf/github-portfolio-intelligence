@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -692,4 +692,47 @@ test('an editor dismisses a suggestion, finds it back and undoes it', async () =
   await userEvent.click(screen.getByRole('button', { name: 'Undo for Build and Plan' }));
   expect(await screen.findByRole('button', { name: 'Not a link: Build and Plan' })).toBeTruthy();
   expect(await Promise.all(requests.filter((r) => r.method === 'PUT').map((r) => r.json()))).toEqual([{ isDismissed: true }, { isDismissed: false }]);
+});
+
+test('the timeline shows a tree with its dates, changes scale and takes tickets on and off', async () => {
+  session('Viewer');
+  const ticket = (id: number, title: string, rest: object = {}) => ({ id, title, url: null, repository: 'acme/api', number: id, isPrivate: false, state: 'Open', issueType: null, projectId: 1, project: 'Roadmap', status: 'To do', stage: 'ToDo', parentId: null, blockedBy: [], ...rest });
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const time = (id: number, rest: object = {}) => ({ id, startedAt: null, startIsKnown: false, endedAt: null, endIsKnown: false, end: null, dueOn: null, ...rest });
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/views'] = { body: [] };
+  routes['GET /api/tickets/find'] = { body: [{ id: 9, title: 'Loose ticket', repository: 'acme/web', number: 9, state: 'Open' }] };
+  const answer = (...more: object[]) => ({ body: {
+    tickets: [ticket(1, 'Safer sign-in'), ticket(2, 'Add a key', { parentId: 1, status: 'Done', stage: 'Done' }), ticket(3, 'Show the key', { parentId: 1, blockedBy: [2] }), ticket(4, 'Other plan'), ticket(5, 'Its child', { parentId: 4 }), ...more],
+    times: [time(1), time(2, { startedAt: ago(20), startIsKnown: true, endedAt: ago(10), endIsKnown: true, end: 'Done' }), time(3, { dueOn: '2027-02-01' }), time(4), time(5), time(9)],
+  } });
+  routes['GET /api/tickets/timeline'] = answer();
+  open('/timeline');
+  const chart = within(await screen.findByRole('region', { name: 'Timeline' }));
+  const names = () => chart.queryAllByRole('listitem').map((r) => within(r).getByRole('link').textContent);
+  expect(names()).toEqual(['Safer sign-in', 'Other plan']);
+  await userEvent.selectOptions(screen.getByLabelText('Tickets'), 'Safer sign-in');
+  expect(names()).toEqual(['Safer sign-in', 'Add a key', 'Show the key']);
+  expect(chart.getAllByRole('listitem')[1]!.textContent).toMatch(/Started .*, done /);
+  expect(chart.getAllByRole('listitem')[2]!.textContent).toMatch(/Not started.*Milestone due/);
+  await userEvent.click(screen.getByLabelText('Hide tickets without dates'));
+  expect(names()).toEqual(['Safer sign-in', 'Add a key']);
+  await userEvent.click(chart.getByRole('link', { name: 'Add a key' }));
+  expect(within(screen.getByRole('region', { name: 'Details' })).getByText(/^Started .*, done /)).toBeTruthy();
+  await userEvent.click(screen.getByLabelText('Hide tickets without dates'));
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove Show the key' }));
+  expect(names()).toEqual(['Safer sign-in', 'Add a key']);
+  await userEvent.click(screen.getByRole('button', { name: 'Put back 1 ticket' }));
+  expect(names()).toHaveLength(3);
+  await userEvent.click(screen.getByText('Weeks'));
+  expect(chart.getAllByText(/^Week \d+$/)).toHaveLength(12);
+
+  routes['GET /api/tickets/timeline'] = answer(ticket(9, 'Loose ticket'));
+  await userEvent.type(screen.getByRole('combobox', { name: 'Add a ticket' }), 'loose');
+  await userEvent.click(await screen.findByRole('option', { name: 'web#9 Loose ticket' }));
+  expect(await chart.findByRole('link', { name: 'Loose ticket' })).toBeTruthy();
+  expect(new URL(requests.filter((r) => r.url.includes('/timeline')).at(-1)!.url).searchParams.getAll('add')).toEqual(['1', '9']);
+  await userEvent.click(screen.getByRole('button', { name: 'Remove Loose ticket' }));
+  await waitFor(() => expect(names()).toHaveLength(3));
 });

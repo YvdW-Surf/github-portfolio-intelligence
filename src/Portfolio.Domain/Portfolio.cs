@@ -177,6 +177,8 @@ public class WorkItem
     public List<string> Checklist { get; set; } = [];
     /// <summary>GitHub IDs of the issues that mention this one. Read while the issue is open.</summary>
     public List<string> MentionedIn { get; set; } = [];
+    /// <summary>The due date of its milestone. Read while the issue is open.</summary>
+    public DateOnly? DueOn { get; set; }
     public DateTimeOffset? MissingSince { get; set; }
 }
 

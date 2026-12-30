@@ -114,6 +114,14 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
   await expect(admin.getByRole('region', { name: 'Details' })).toContainText('Not on a board');
   await admin.goBack();
   await expect(admin.getByRole('region', { name: 'Details' }).getByRole('heading', { name: 'First ticket' })).toBeVisible();
+  await admin.getByRole('region', { name: 'Details' }).getByRole('link', { name: 'Timeline' }).click();
+  const timeline = admin.getByRole('region', { name: 'Timeline' });
+  await expect(timeline.getByRole('listitem')).toHaveText([/First ticket/, /Write it down/]);
+  await admin.getByRole('combobox', { name: 'Add a ticket' }).fill('handbook#2');
+  await admin.getByRole('option', { name: /Tell everyone/ }).click();
+  await expect(timeline.getByRole('listitem')).toHaveCount(3);
+  await admin.getByText('Weeks', { exact: true }).click();
+  await expect(timeline.getByText(/^Week \d+/)).toHaveCount(12);
   await admin.getByRole('link', { name: 'Missing links' }).click();
   await expect(admin.getByRole('row', { name: /First ticket.*In its checklist.*Tell everyone/ })).toBeVisible();
   await expect(admin.getByRole('region', { name: /without the type/ })).toContainText('First ticket');

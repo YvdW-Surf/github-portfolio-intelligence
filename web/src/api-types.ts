@@ -164,6 +164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tickets/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ticketTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["findTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tickets/missing-links": {
         parameters: {
             query?: never;
@@ -912,6 +944,15 @@ export interface components {
             /** Format: int32 */
             basedOnDays: number;
         };
+        FoundTicket: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            repository: null | string;
+            /** Format: int32 */
+            number: null | number;
+            state: components["schemas"]["WorkItemState"];
+        };
         GitHubConnectionView: {
             isConfigured: boolean;
             problem: null | string;
@@ -1547,7 +1588,22 @@ export interface components {
             neverComplete: number;
         };
         /** @enum {unknown} */
+        TicketEnd: "Done" | "Closed" | "Paused" | null;
+        /** @enum {unknown} */
         TicketStage: "ToDo" | "Development" | "Review" | "Waiting" | "Blocked" | "Delivered" | "Done" | "Excluded" | "Unknown" | "NoBoard";
+        TicketTime: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            startedAt: null | string;
+            startIsKnown: boolean;
+            /** Format: date-time */
+            endedAt: null | string;
+            endIsKnown: boolean;
+            end: null | components["schemas"]["TicketEnd"];
+            /** Format: date */
+            dueOn: null | string;
+        };
         TicketView: {
             /** Format: int64 */
             id: number;
@@ -1567,6 +1623,10 @@ export interface components {
             /** Format: int64 */
             parentId: null | number;
             blockedBy: number[];
+        };
+        TimelineView: {
+            tickets: components["schemas"]["TicketView"][];
+            times: components["schemas"]["TicketTime"][];
         };
         UpdateOrganisation: {
             isConnected: boolean;
@@ -1836,6 +1896,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketView"][];
+                };
+            };
+        };
+    };
+    ticketTimeline: {
+        parameters: {
+            query?: {
+                add?: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineView"];
+                };
+            };
+        };
+    };
+    findTickets: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundTicket"][];
                 };
             };
         };

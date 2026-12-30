@@ -31,6 +31,13 @@ export function leavesOf(tree: TicketTree, id: number): Ticket[] {
   return leaves;
 }
 
+/** Everything below a ticket, also the tickets that have tickets below them. */
+export function below(tree: TicketTree, id: number): Ticket[] {
+  const all: Ticket[] = [], seen = new Set([id]), open = [id];
+  for (const next of open) for (const child of childrenOf(tree, next)) if (!seen.has(child.id)) { seen.add(child.id); all.push(child); open.push(child.id); }
+  return all;
+}
+
 /** The highest ticket first. */
 export function ancestorsOf(tree: TicketTree, ticket: Ticket): Ticket[] {
   const above: Ticket[] = [], seen = new Set([ticket.id]);

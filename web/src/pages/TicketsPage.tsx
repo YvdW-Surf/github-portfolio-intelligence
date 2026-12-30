@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { client, unwrap, type Ticket, type TicketStage } from '../api';
-import { ancestorsOf, byRepository, childrenOf, leavesOf, stages, treeOf, waitsFor, type TicketTree } from '../tickets';
+import { ancestorsOf, below, byRepository, childrenOf, leavesOf, stages, treeOf, waitsFor, type TicketTree } from '../tickets';
 import { Empty, Loaded, Page, number, plural } from '../ui';
 import { ViewsMenu } from '../views';
 
@@ -13,13 +13,14 @@ export const looks: Record<TicketStage, [label: string, steps: number]> = {
   ToDo: ['To do', 0], Development: ['In development', 1], Review: ['In review or test', 2], Delivered: ['Delivered, not done', 3], Done: ['Done', 4],
   Waiting: ['Waiting', 1], Blocked: ['Blocked', 1], Excluded: ['Does not count', 0], Unknown: ['Status without a meaning', 0], NoBoard: ['Not on a board', 0],
 };
-const shortName = (t: Ticket) => `${t.repository?.split('/').at(-1) ?? ''}#${t.number}`;
+export const shortName = (t: Ticket) => `${t.repository?.split('/').at(-1) ?? ''}#${t.number}`;
 const shown = 6;
 
 export const Steps = ({ stage }: { stage: TicketStage }) => <span className="ticket-steps" data-stage={stage} aria-hidden>{[1, 2, 3, 4].map((i) => <i key={i} data-filled={i <= looks[stage][1] || undefined} />)}</span>;
-const Legend = () => (
+/** @param also Stages that are only explained where they occur. */
+export const Legend = ({ also = [] }: { also?: TicketStage[] }) => (
   <Group gap="md" className="ticket-legend">
-    {(['ToDo', 'Development', 'Review', 'Delivered', 'Done'] as const).map((s) => <span key={s}><Steps stage={s} /> {looks[s][0]}</span>)}
+    {(['ToDo', 'Development', 'Review', 'Delivered', 'Done', ...also] as const).map((s) => <span key={s}><Steps stage={s} /> {looks[s][0]}</span>)}
   </Group>
 );
 
@@ -98,11 +99,10 @@ function Overview({ tree }: { tree: TicketTree }) {
   );
 }
 
-/** Everything below a ticket, also the tickets that have tickets below them. */
-function below(tree: TicketTree, id: number): Ticket[] {
-  const all: Ticket[] = [], seen = new Set([id]), open = [id];
-  for (const next of open) for (const child of childrenOf(tree, next)) if (!seen.has(child.id)) { seen.add(child.id); all.push(child); open.push(child.id); }
-  return all;
+/** The timeline of the whole tree that this ticket is in. */
+function timelineOf(tree: TicketTree, ticket: Ticket) {
+  const root = tree.children.has(ticket.id) ? ticket : (ancestorsOf(tree, ticket)[0] ?? ticket);
+  return `/timeline?ticket=${root.id}${root === ticket ? '' : `&detail=${ticket.id}`}`;
 }
 
 function Tree({ tree, ticket }: { tree: TicketTree; ticket: Ticket }) {
@@ -132,7 +132,7 @@ function Tree({ tree, ticket }: { tree: TicketTree; ticket: Ticket }) {
             </div>
           </>}
         </section>
-        <Card withBorder component="section" className="map-panel" aria-label="Details"><Details key={selected.id} tree={tree} ticket={selected} /></Card>
+        <Card withBorder component="section" className="map-panel" aria-label="Details"><Details key={selected.id} tree={tree} ticket={selected} links={<Anchor size="sm" component={Link} to={timelineOf(tree, selected)}>Timeline</Anchor>} /></Card>
       </div>
     </>
   );
@@ -150,12 +150,13 @@ function Cluster({ name, tickets, card, selected }: { name: string; tickets: Tic
   );
 }
 
-function Details({ tree, ticket: t }: { tree: TicketTree; ticket: Ticket }) {
+/** @param to Where the names of other tickets lead. */
+export function Details({ tree, ticket: t, to = (x) => `?ticket=${x.id}`, links, children }: { tree: TicketTree; ticket: Ticket; to?: (ticket: Ticket) => string; links?: ReactNode; children?: ReactNode }) {
   const parent = tree.byId.get(t.parentId ?? 0);
   const list = (title: string, tickets: Ticket[]) => tickets.length > 0 && (
     <>
       <Title order={3} size="h6" mt="md" mb={4}>{title}</Title>
-      {tickets.map((x) => <div key={x.id} className="map-entry"><Anchor component={Link} to={`?ticket=${x.id}`}>{x.title}</Anchor><Text size="xs" c="dimmed">{shortName(x)} · {x.status ?? looks[x.stage][0]}{x.state !== 'Open' && x.stage !== 'Done' ? ' · closed' : ''}</Text></div>)}
+      {tickets.map((x) => <div key={x.id} className="map-entry"><Anchor component={Link} to={to(x)}>{x.title}</Anchor><Text size="xs" c="dimmed">{shortName(x)} · {x.status ?? looks[x.stage][0]}{x.state !== 'Open' && x.stage !== 'Done' ? ' · closed' : ''}</Text></div>)}
     </>
   );
   return (
@@ -164,7 +165,9 @@ function Details({ tree, ticket: t }: { tree: TicketTree; ticket: Ticket }) {
       <Text size="xs" c="dimmed">{[t.repository && `${t.repository}#${t.number}`, t.issueType, t.isPrivate && 'private', t.state !== 'Open' && 'closed'].filter(Boolean).join(' · ')}</Text>
       <Text size="sm" mt="xs"><Steps stage={t.stage} /> {looks[t.stage][0]}</Text>
       {t.project && <Text size="sm">{t.status ? <>In <b>{t.status}</b> on </> : 'On '}<Anchor component={Link} to={`/projects/${t.projectId}`}>{t.project}</Anchor></Text>}
+      {children}
       <Group gap="sm" mt="xs">
+        {links}
         {t.projectId !== null && <Anchor size="sm" component={Link} to={`/items/${t.id}`}>History</Anchor>}
         {t.url && <Anchor size="sm" href={t.url} target="_blank" rel="noreferrer">GitHub</Anchor>}
       </Group>

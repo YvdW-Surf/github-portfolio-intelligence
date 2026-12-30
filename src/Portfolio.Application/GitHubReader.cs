@@ -45,7 +45,8 @@ public sealed record StatusEventData(string GitHubId, string WorkItemId, string 
 /// <summary>The parent of an issue and the issues it waits for.</summary>
 /// <param name="Checklist">Issues named in its checklists, see <see cref="Domain.Checklists"/>. Null when not asked for.</param>
 /// <param name="MentionedIn">Issues that mention it. Null when not asked for.</param>
-public sealed record IssueLinksData(string GitHubId, string? ParentId, IReadOnlyList<string> BlockedBy, IReadOnlyList<string>? Checklist, IReadOnlyList<string>? MentionedIn);
+/// <param name="DueOn">Of its milestone. Only asked for together with the mentions.</param>
+public sealed record IssueLinksData(string GitHubId, string? ParentId, IReadOnlyList<string> BlockedBy, IReadOnlyList<string>? Checklist, IReadOnlyList<string>? MentionedIn, DateOnly? DueOn);
 public sealed record WorkflowData(long GitHubId, string Name, string Path, string Url, bool IsActive);
 public sealed record WorkflowRunData(long GitHubId, string Status, string? Conclusion, string? Branch, string Event, string Url, DateTimeOffset StartedAt, int? DurationSeconds);
 public sealed record ReleaseData(string GitHubId, string? Name, string Tag, string Url, bool IsPrerelease, bool IsDraft, DateTimeOffset? PublishedAt);
@@ -74,7 +75,7 @@ public interface IGitHubReader
     Task<Listing<StatusEventData>> StatusHistoryAsync(string organisation, IReadOnlyList<string> workItemIds, CancellationToken ct);
     public const int HistoryBatch = 40;
     /// <summary>Issues that cannot be read are left out. At most <see cref="LinksBatch"/> at a time.</summary>
-    /// <param name="withMentions">Also read the checklists and mentions.</param>
+    /// <param name="withMentions">Also read the checklists, mentions and due dates.</param>
     Task<Listing<IssueLinksData>> IssueLinksAsync(string organisation, IReadOnlyList<string> issueIds, bool withMentions, CancellationToken ct);
     public const int LinksBatch = 100;
 }

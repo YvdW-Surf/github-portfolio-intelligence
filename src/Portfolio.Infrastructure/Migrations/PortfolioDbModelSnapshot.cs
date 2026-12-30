@@ -1363,6 +1363,10 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("created_at_unreliable");
 
+                    b.Property<DateOnly?>("DueOn")
+                        .HasColumnType("date")
+                        .HasColumnName("due_on");
+
                     b.Property<string>("GitHubId")
                         .IsRequired()
                         .HasColumnType("text")

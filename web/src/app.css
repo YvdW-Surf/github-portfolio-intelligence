@@ -83,6 +83,44 @@
 .ticket-column::after { content: ''; position: absolute; top: 0; left: calc(50% - 1px); height: 18px; border-left: 2px solid var(--mantine-color-default-border); }
 .ticket-group { display: grid; gap: 6px; padding: 8px; border-radius: var(--mantine-radius-md); background: var(--mantine-color-default-hover); }
 .ticket-group + .ticket-group { margin-top: 10px; }
+/* The ticket timeline. timeline.ts uses the heights of the rows for the arrows. */
+.time-scroll { overflow-x: auto; }
+.time { --time-name: 300px; position: relative; min-width: 860px; border: 1px solid var(--mantine-color-default-border); border-radius: var(--mantine-radius-md); }
+.time-list { margin: 0; padding: 0; list-style: none; }
+.time-row { display: grid; grid-template-columns: var(--time-name) minmax(0, 1fr); height: 36px; font-size: var(--mantine-font-size-sm); }
+.time-list .time-row { box-shadow: inset 0 1px var(--mantine-color-default-border); }
+.time-row[aria-current] { background: var(--mantine-color-default-hover); }
+.time-head { height: 44px; background: var(--mantine-color-default-hover); }
+.time-name { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px 0 8px; border-right: 1px solid var(--mantine-color-default-border); background: var(--mantine-color-body); }
+.time-list .time-name { box-shadow: inset 0 1px var(--mantine-color-default-border); }
+.time-head .time-name, .time-row[aria-current] .time-name { background: var(--mantine-color-default-hover); }
+.time-name a { flex: 1; min-width: 0; overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.time-name a:hover { text-decoration: underline; }
+.time-name a[data-parent] { font-weight: 600; }
+.time-name .ticket-steps { flex: none; }
+.time-lane { position: relative; overflow: hidden; }
+.time-column { position: absolute; inset-block: 0; display: flex; flex-direction: column; justify-content: center; padding-left: 6px; overflow: hidden; border-left: 1px solid var(--mantine-color-default-border); font-size: var(--mantine-font-size-xs); line-height: 1.3; white-space: nowrap; }
+.time-column small { color: var(--mantine-color-dimmed); }
+.time-line, .time-now { position: absolute; inset-block: 0; border-left: 1px solid var(--mantine-color-default-border); }
+.time-now { border-left: 2px solid var(--mantine-color-dimmed); }
+.time-bar { position: absolute; top: 10px; height: 16px; min-width: 6px; border: 1px solid var(--stage); border-radius: 4px; background: var(--stage); }
+.time-bar[data-parent] { top: 14px; height: 8px; }
+.time-bar[data-running] { border-right: 0; border-radius: 4px 0 0 4px; }
+.time-bar[data-cut] { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.time-bar[data-early]:not([data-cut]) { border-left: 4px dotted var(--mantine-color-body); }
+.time-row:is([data-stage='NoBoard'], [data-stage='Unknown'], [data-stage='Excluded']) .time-bar { border-color: var(--chart-todo); background: var(--chart-todo); }
+.time-bar[data-undated], .time-row[data-stage] .time-bar[data-undated] { border: 1px dashed var(--mantine-color-dimmed); background: none; }
+.time-due { position: absolute; top: 13px; width: 10px; height: 10px; margin-left: -5px; border: 2px solid var(--mantine-color-text); background: var(--mantine-color-body); transform: rotate(45deg); }
+.time-key { position: static; display: inline-block; margin: 0 4px 0 2px; vertical-align: middle; }
+.time-bar.time-key { width: 22px; height: 12px; }
+.time-outside { position: absolute; top: 9px; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); }
+.time-outside[data-side='left'] { left: 22px; }
+.time-outside[data-side='right'] { right: 22px; }
+.time-arrows { position: absolute; top: 0; left: var(--time-name); pointer-events: none; }
+.time-arrows path { fill: none; stroke: var(--state-critical); stroke-width: 1.6; }
+.time-arrows path[data-kind='past'] { stroke: var(--mantine-color-dimmed); }
+.time-arrows marker path { fill: var(--state-critical); stroke: none; }
+.time-arrows marker path[data-kind='past'] { fill: var(--mantine-color-dimmed); stroke: none; }
 @media (max-width: 1100px) {
   .map-grid { grid-template-columns: minmax(0, 1fr); }
   .map-panel { position: static; max-height: none; order: -1; }
@@ -90,4 +128,5 @@
 @media (max-width: 600px) {
   .map-grid { --map-column: 43%; }
   .map-tag { display: none; }
+  .time { --time-name: 170px; min-width: 700px; }
 }
