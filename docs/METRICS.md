@@ -93,7 +93,17 @@ Project figures therefore do not add up to the portfolio figure. The interface e
 | Incomplete | Coverage is below 70% |
 | Unavailable | No usable items |
 
-**Coverage** is the share of completed items that could be used. An item that was already DONE when first seen has an unknown completion time; it counts against coverage only in the period in which it was first seen.
+**Coverage** is the share of completed items that could be used. An item that was already DONE when first seen, or that moved to DONE without a date, has an unknown completion time; it counts against coverage only in the period in which that was noticed.
+
+### Moves without a date
+
+**Decided on 2026-12-29.** GitHub does not record every move. The application then notices the new column at a synchronisation, and the move may have been made long before. The moment it was noticed stands for the move only when the move was certainly made in that week, from Monday to Sunday: the synchronisation before it was in the same week, and GitHub's own date of the last change of the card is not older than that week. Otherwise the move has no known date. This holds for every page:
+
+- The item is in its new status, but the move counts in no week and no sprint. Flow analytics, the sprint report and What changed name the number of items left out.
+- A cycle time, lead time or time in a column that begins or ends with such a move is left out. So these items do not count for an SLE or the forecast.
+- The age of open work is "at least" the days since it was noticed.
+- Charts of open work over time can only show such an item in its old column until the week in which it was noticed.
+- The date of the last change is the one GitHub gives now. When a card is edited later, a move that was left out for that reason alone can count after all.
 
 **Data quality** of a figure comes from the periods it uses, from the first entry into WIP to completion. An estimate before that, such as the status a card had when first seen, does not lower it. In the test, cycle time covered 358 of 574 items (**62%**), so it would be shown as Incomplete:
 
@@ -189,6 +199,7 @@ A status mapping can say otherwise, on any level: "After development" or "Still 
 | Development lead time | Started until delivered. Left out: items that skipped a step, or whose start is not known |
 | Release lead time | Delivered until done. Left out in the same cases |
 | Planned | In this iteration at some moment after the sprint began |
+| Moved, date not known | Found in another stage in the sprint, by a move without a date. See section 5 |
 | Unplanned | Delivered in the sprint without being planned in it |
 | Scope at the start | In the iteration at the first synchronisation after the first day of the sprint. Planning on that day is no change |
 | Added later | Came in after that, also when it left again |
@@ -204,3 +215,39 @@ A status mapping can say otherwise, on any level: "After development" or "Still 
 - **Of which delivered**, in the scope table, counts items delivered before the end of the sprint, also those delivered before it began.
 - **Scope is not recorded** when the synchronisation that fixes the start came more than two days after the first day, or when the sprint began before the application recorded it. The page then says so instead of showing zero. Changes are seen at a synchronisation: a change that is undone before the next one is missed.
 - **What GitHub does not tell:** it keeps no history of the iteration of a card. The synchronisation records changes from the first run with this report. For sprints before that, a card that moved on to a later sprint is missing from Planned.
+
+## 9. What changed
+
+**Decided on 2026-12-29.** One week, from Monday to Sunday in the reporting time zone, for every open board. It uses the stages of the sprint report and only issues. The page compares the stage of a card at the start of the week with the stage at the end, or now while the week runs. A card counts at most once per kind, and on each board it is on.
+
+| Kind | Calculation |
+|---|---|
+| New on the board | Added to the board in the week, also without a status |
+| Started | Was in the backlog, and entered development in the week |
+| Delivered | Was not delivered at the start, and is at the end. The last delivery gives the date. Straight to DONE counts too |
+| Done | Was not DONE at the start, and is at the end |
+| Moved back | Ended in an earlier stage than it began in |
+| Moved and returned | Changed stage, and ended in the stage it began in |
+| Past the SLE | Reached the suggested SLE in the week while in development. The SLE is the one of today, also for earlier weeks |
+
+- A move between two columns of the same stage is no change.
+- A card that was already in a column when first seen did not move there. Without a known start, it is not in "Past the SLE".
+- **Moves without a date** count only when they were certainly made in this week. See section 5. The page names the number of cards left out for this reason.
+- **Bulk changes**, as in section 5, are counted apart from the other cards, and shown as one line. New cards count as bulk when that many are added within ten minutes.
+- The page does not show who moved a card, because the application shows no figures per person.
+
+## 10. The data quality page
+
+Every issue on an open board, except archived cards, excluded statuses and issues closed as not planned or duplicate.
+
+| Problem | When |
+|---|---|
+| Delivered for too long | More than 90 days since its delivery (a setting) and not DONE. Whether the issue is closed does not matter |
+| In development for too long | Open, and started more than 90 days ago (the same setting) |
+| Closed, but not delivered or done | Closed on GitHub, with a card in the backlog or in development |
+| Done, but still open | DONE on the board, open on GitHub |
+| No status | The card has no status now |
+| Status without a meaning | It is, or was, in a status without a mapping. Other problems are not checked then |
+| In development in an ended sprint | Open and in development, in an iteration that is over |
+
+**Boards without a current sprint** use iterations, but the newest one is over and cards moved after it. That is one message for the board; its cards are then not listed for the ended sprint.

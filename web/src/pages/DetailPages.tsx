@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { client, unwrap, useProjects, useRelationships, useRepositories } from '../api';
 import { CiLabel, Empty, Loaded, Page, formatDate, number, plural } from '../ui';
-import { CategoryLabel, Figure, days, itemColumns, leftOutLabels, percent, qualityLabels } from './FlowPages';
+import { CategoryLabel, Figure, days, itemColumns, leftOutLabels, percent, qualityLabels, undatedText } from './FlowPages';
 import { Calculation, useHealth } from './HealthPages';
 import { DataTable, useTableState } from '../table';
 
@@ -49,7 +49,7 @@ export function ProjectPage() {
             <Text size="sm" c="dimmed">{formatDate(from)} to {formatDate(to)}</Text>
             <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
               <Figure label="In progress" value={number(r.inProgress)} to={items('InProgress')} detail={r.age.median !== null ? `Median age ${days(r.age.median)}` : undefined} />
-              <Figure label="Completed" value={number(r.completed)} to={items('Completed')} />
+              <Figure label="Completed" value={number(r.completed)} to={items('Completed')} detail={undatedText(r) || undefined} />
               <Figure label="Median cycle time" value={days(r.cycleTime.median)} to={items('CycleTime')} detail={`From ${percent(r.cycleCoverage.share)} of items · ${qualityLabels[r.cycleQuality]}`} />
               <Figure label="Blocked" value={number(r.blocked)} to={items('Blocked')} />
             </SimpleGrid>

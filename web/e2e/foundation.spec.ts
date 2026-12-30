@@ -174,6 +174,22 @@ test('the sprint report follows the iterations of the board', async ({ browser }
   await expect.poll(() => admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('the pages for changes and data quality open, and other weeks can be chosen', async ({ browser }) => {
+  const admin = await as(browser, 'first-admin');
+  await expect(admin.getByRole('region', { name: 'What changed last week' }).getByRole('link', { name: /^Delivered/ })).toBeVisible();
+  await admin.getByRole('link', { name: 'What changed', exact: true }).click();
+  await expect(admin.getByRole('button', { name: 'Week after' })).toBeEnabled();
+  await admin.getByRole('button', { name: 'Week after' }).click();
+  await expect(admin.getByRole('button', { name: 'Week after' })).toBeDisabled();
+  await expect(admin.getByRole('heading', { name: /\(until now\)/ })).toBeVisible();
+  await expect(admin).toHaveURL(/week=\d{4}-\d\d-\d\d/);
+  await admin.getByRole('link', { name: 'Data quality' }).click();
+  await expect(admin.getByRole('heading', { name: 'Data quality', level: 1 })).toBeVisible();
+  await expect(admin.getByRole('alert')).toHaveCount(0);
+  await admin.setViewportSize({ width: 375, height: 750 });
+  await expect.poll(() => admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('settings are saved, checked and recorded', async ({ browser }) => {
   const admin = await as(browser, 'first-admin');
   await admin.getByRole('link', { name: 'Settings' }).click();

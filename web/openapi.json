@@ -411,6 +411,72 @@
         }
       }
     },
+    "/api/changes": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getChanges",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "organisation",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-quality": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "getDataQuality",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/statuses": {
       "get": {
         "tags": [
@@ -1477,6 +1543,26 @@
           }
         }
       },
+      "CardChange": {
+        "required": [
+          "kind",
+          "at",
+          "inBulk"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ChangeKind"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "inBulk": {
+            "type": "boolean"
+          }
+        }
+      },
       "CardHistoryView": {
         "required": [
           "projectId",
@@ -1501,6 +1587,187 @@
             "items": {
               "$ref": "#/components/schemas/PeriodView"
             }
+          }
+        }
+      },
+      "ChangeCount": {
+        "required": [
+          "kind",
+          "cards",
+          "inBulk",
+          "before"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ChangeKind"
+          },
+          "cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inBulk": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "before": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChangedBoard": {
+        "required": [
+          "projectId",
+          "title",
+          "organisation",
+          "targetDays",
+          "cards"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "targetDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedCard"
+            }
+          }
+        }
+      },
+      "ChangedCard": {
+        "required": [
+          "workItemId",
+          "title",
+          "url",
+          "repository",
+          "workType",
+          "labels",
+          "statusBefore",
+          "statusAfter",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "workItemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repository": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "workType": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "statusBefore": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "statusAfter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardChange"
+            }
+          }
+        }
+      },
+      "ChangeKind": {
+        "enum": [
+          "Added",
+          "Started",
+          "Delivered",
+          "Done",
+          "MovedBack",
+          "BackAndForth",
+          "PastTarget"
+        ]
+      },
+      "ChangesView": {
+        "required": [
+          "monday",
+          "sunday",
+          "isRunning",
+          "totals",
+          "boards",
+          "quiet",
+          "undated"
+        ],
+        "type": "object",
+        "properties": {
+          "monday": {
+            "type": "string",
+            "format": "date"
+          },
+          "sunday": {
+            "type": "string",
+            "format": "date"
+          },
+          "isRunning": {
+            "type": "boolean"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeCount"
+            }
+          },
+          "boards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedBoard"
+            }
+          },
+          "quiet": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "undated": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -1799,6 +2066,7 @@
         "required": [
           "throughput",
           "completed",
+          "completionUnknown",
           "cycleTime",
           "cycleCoverage",
           "cycleQuality",
@@ -1829,6 +2097,10 @@
             }
           },
           "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completionUnknown": {
             "type": "integer",
             "format": "int32"
           },
@@ -2625,6 +2897,167 @@
           },
           "hasIterations": {
             "type": "boolean"
+          }
+        }
+      },
+      "QualityBoard": {
+        "required": [
+          "projectId",
+          "title",
+          "organisation",
+          "url",
+          "cards",
+          "sprintsEndedOn"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sprintsEndedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "QualityCard": {
+        "required": [
+          "workItemId",
+          "projectId",
+          "project",
+          "organisation",
+          "title",
+          "url",
+          "repository",
+          "status",
+          "isClosed",
+          "days",
+          "daysAreMinimum",
+          "problems",
+          "unknownStatuses",
+          "labels"
+        ],
+        "type": "object",
+        "properties": {
+          "workItemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project": {
+            "type": "string"
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repository": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isClosed": {
+            "type": "boolean"
+          },
+          "days": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "daysAreMinimum": {
+            "type": "boolean"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualityProblem"
+            }
+          },
+          "unknownStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "QualityProblem": {
+        "enum": [
+          "LongDelivered",
+          "LongInDevelopment",
+          "ClosedNotDone",
+          "OpenInDone",
+          "NoStatus",
+          "UnknownStatus",
+          "EndedSprint"
+        ]
+      },
+      "QualityView": {
+        "required": [
+          "longDays",
+          "boards",
+          "cards"
+        ],
+        "type": "object",
+        "properties": {
+          "longDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "boards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualityBoard"
+            }
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualityCard"
+            }
           }
         }
       },
@@ -3455,7 +3888,8 @@
           "scope",
           "scopeAtStart",
           "scopeAdded",
-          "scopeRemoved"
+          "scopeRemoved",
+          "undated"
         ],
         "type": "object",
         "properties": {
@@ -3592,6 +4026,13 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          "undated": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -3619,7 +4060,8 @@
           "movedIsMinimum",
           "lastActivityAt",
           "attention",
-          "columnDays"
+          "columnDays",
+          "deliveredBy"
         ],
         "type": "object",
         "properties": {
@@ -3747,6 +4189,13 @@
               ],
               "format": "double"
             }
+          },
+          "deliveredBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

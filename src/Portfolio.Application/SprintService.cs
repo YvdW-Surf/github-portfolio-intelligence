@@ -9,10 +9,11 @@ namespace Portfolio.Application;
 /// <param name="LastActivityAt">The last change of the issue on GitHub, such as a comment.</param>
 /// <param name="Attention">Why the item needs attention today. Empty for most items.</param>
 /// <param name="ColumnDays">Days in each column of the board, in the order of its statuses. Empty when never there or not known.</param>
+/// <param name="DeliveredBy">The delivery, or when a delivery without a date was noticed.</param>
 /// <param name="Sprints">In how many of the listed sprints the item was in development.</param>
 public sealed record SprintItemView(long WorkItemId, string Title, string? Url, string? Repository, string WorkType, string? Status, SprintStage Stage, DateTimeOffset? StartedAt, DateTimeOffset? DeliveredAt,
     DateTimeOffset? DoneAt, double? DevelopmentDays, double? ReleaseDays, double? AgeDays, bool AgeIsMinimum, int Sprints, bool SkippedDevelopment, bool SkippedDelivery, IReadOnlyList<string> Labels,
-    double? MovedDays, bool MovedIsMinimum, DateTimeOffset? LastActivityAt, IReadOnlyList<AttentionReason> Attention, IReadOnlyList<double?> ColumnDays);
+    double? MovedDays, bool MovedIsMinimum, DateTimeOffset? LastActivityAt, IReadOnlyList<AttentionReason> Attention, IReadOnlyList<double?> ColumnDays, DateTimeOffset? DeliveredBy);
 
 public sealed record BoardStatus(string Name, SprintStage Stage);
 
@@ -36,12 +37,9 @@ public class SprintService(IPortfolioDb db, FlowService flow)
         var project = await db.Projects.AsNoTracking().Include(p => p.Statuses).SingleAsync(p => p.Id == projectId, ct);
         var (now, zone) = (data.Options.Now, data.Options.Zone);
 
-        var columns = project.Statuses.Where(s => s.IsCurrent).OrderBy(s => s.Position).ToList();
-        var mappings = new MappingSet(data.Mappings);
-        Mapping? Resolve(string status) => mappings.Resolve(projectId, project.OrganisationId, status)?.Mapping;
-        var delivered = new DeliveredStatuses([.. columns.Select(s => StatusKeys.Of(s.Name))]);
-        var bulk = FlowMetrics.BulkChanges(data.Issues, data.Options.BulkSize);
-        var items = data.Issues.Select(i => SprintMetrics.Evaluate(i, Resolve, delivered, data.Rules, data.Options.ExcludeClosedAsNotPlanned, bulk)).OfType<SprintItem>().ToList();
+        var board = BoardFlow.Of(data, project);
+        var (columns, delivered, items) = (board.Columns, board.Delivered, board.Items);
+        Mapping? Resolve(string status) => board.Resolve(status);
 
         // GitHub fills a new iteration field with three iterations. A board where no card was ever put in one does not work with them.
         var iterations = await db.ProjectIterations.AsNoTracking().Where(i => i.ProjectId == projectId && i.MissingSince == null && i.Days > 0).OrderBy(i => i.StartDate).ToListAsync(ct);
@@ -66,7 +64,7 @@ public class SprintService(IPortfolioDb db, FlowService flow)
         var keys = statuses.Select(s => StatusKeys.Of(s.Name)).ToArray();
 
         var report = SprintMetrics.Report(items, periods, planned, now, zone, scopes);
-        var used = report.Sprints.SelectMany(s => new[] { s.Started, s.InProgress, s.Delivered, s.Done, s.Returned, s.Planned, s.ScopeAtStart, s.ScopeAdded, s.ScopeRemoved }.SelectMany(x => x)).ToHashSet();
+        var used = report.Sprints.SelectMany(s => new[] { s.Started, s.InProgress, s.Delivered, s.Done, s.Returned, s.Planned, s.ScopeAtStart, s.ScopeAdded, s.ScopeRemoved, s.Undated }.SelectMany(x => x)).ToHashSet();
         var since = now.AddMonths(-12);
         var views = items.Where(i => used.Contains(i.Issue.WorkItemId) || i.InProgressAt(now) || i.Stage == SprintStage.Delivered || i.DeliveredAt >= since || i.DoneAt >= since).Select(i =>
         {
@@ -77,9 +75,9 @@ public class SprintService(IPortfolioDb db, FlowService flow)
             var from = inProgress ? i.StartedAt : i.IsOnBoard ? i.WaitingSince : null;
             return new SprintItemView(i.Issue.WorkItemId, i.Issue.Title, i.Issue.Url, i.Issue.Repository, i.WorkType, i.Status, i.Stage, i.StartIsMinimum ? null : i.StartedAt, i.DeliveredAt, i.DoneAt,
                 i.DevelopmentDays, i.ReleaseDays, from is null ? null : (now - from.Value).TotalDays, unknown,
-                periods.Count(p => i.StartedAt < p.To && p.From <= now && (i.DeliveredAt is null || i.DeliveredAt >= p.From)), i.SkippedDevelopment, i.SkippedDelivery, i.Issue.Labels,
+                periods.Count(p => i.StartedAt < p.To && p.From <= now && (i.DeliveredBy is null || i.DeliveredBy >= p.From)), i.SkippedDevelopment, i.SkippedDelivery, i.Issue.Labels,
                 (now - i.MovedAt)?.TotalDays, i.MoveIsMinimum, i.Issue.UpdatedAt, SprintMetrics.Attention(i, report.DevelopmentTarget.Days, data.Options.StalledDays, now),
-                [.. keys.Select(k => i.DaysIn(k, now) is { } d ? Math.Round(d, 2) : (double?)null)]);
+                [.. keys.Select(k => i.DaysIn(k, now) is { } d ? Math.Round(d, 2) : (double?)null)], i.DeliveredBy);
         }).ToList();
         return new(projectId, project.Title, iterations.Count > 0, statuses, data.Issues.Count - items.Count, report,
             SprintMetrics.Columns(items, [.. statuses.Where(s => s.Stage != SprintStage.Done).Select(s => (s.Name, s.Stage))], [.. report.Sprints.Select(s => s.Period)], now), data.Options.StalledDays, views);

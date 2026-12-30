@@ -22,6 +22,7 @@ public static class SettingCatalogue
     public const string ExcludeNotPlanned = "flow.excludeNotPlanned";
     public const string BulkSize = "flow.bulkSize";
     public const string StalledDays = "sprint.stalledDays";
+    public const string LongDays = "quality.longDays";
 
     public static readonly IReadOnlyList<SettingDefinition> All =
     [
@@ -37,6 +38,8 @@ public static class SettingCatalogue
             v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 2 and <= 1000 ? null : "Enter a whole number from 2 to 1000."),
         new(StalledDays, "Stalled after", "Days without a status move before an item in development is listed as stalled in the sprint report.", "7", false,
             v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 365 ? null : "Enter a whole number of days from 1 to 365."),
+        new(LongDays, "Too long in one stage", "The data quality page lists a card that is in development, or delivered but not done, for more than this many days.", "90", false,
+            v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 1000 ? null : "Enter a whole number of days from 1 to 1000."),
     ];
 
     public static SettingDefinition? Find(string key) => All.FirstOrDefault(d => d.Key == key);

@@ -212,6 +212,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDataQuality"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/statuses": {
         parameters: {
             query?: never;
@@ -615,12 +647,62 @@ export interface components {
             name: string;
             stage: components["schemas"]["SprintStage"];
         };
+        CardChange: {
+            kind: components["schemas"]["ChangeKind"];
+            /** Format: date-time */
+            at: string;
+            inBulk: boolean;
+        };
         CardHistoryView: {
             /** Format: int64 */
             projectId: number;
             projectTitle: string;
             isOpen: boolean;
             periods: components["schemas"]["PeriodView"][];
+        };
+        ChangeCount: {
+            kind: components["schemas"]["ChangeKind"];
+            /** Format: int32 */
+            cards: number;
+            /** Format: int32 */
+            inBulk: number;
+            /** Format: int32 */
+            before: number;
+        };
+        ChangedBoard: {
+            /** Format: int64 */
+            projectId: number;
+            title: string;
+            organisation: string;
+            /** Format: int32 */
+            targetDays: null | number;
+            cards: components["schemas"]["ChangedCard"][];
+        };
+        ChangedCard: {
+            /** Format: int64 */
+            workItemId: number;
+            title: string;
+            url: null | string;
+            repository: null | string;
+            workType: string;
+            labels: string[];
+            statusBefore: null | string;
+            statusAfter: null | string;
+            changes: components["schemas"]["CardChange"][];
+        };
+        /** @enum {unknown} */
+        ChangeKind: "Added" | "Started" | "Delivered" | "Done" | "MovedBack" | "BackAndForth" | "PastTarget";
+        ChangesView: {
+            /** Format: date */
+            monday: string;
+            /** Format: date */
+            sunday: string;
+            isRunning: boolean;
+            totals: components["schemas"]["ChangeCount"][];
+            boards: components["schemas"]["ChangedBoard"][];
+            quiet: string[];
+            /** Format: int32 */
+            undated: number;
         };
         CiCount: {
             state: components["schemas"]["CiState"];
@@ -695,6 +777,8 @@ export interface components {
             throughput: components["schemas"]["WeekCount"][];
             /** Format: int32 */
             completed: number;
+            /** Format: int32 */
+            completionUnknown: number;
             cycleTime: components["schemas"]["Statistics"];
             cycleCoverage: components["schemas"]["Coverage"];
             cycleQuality: components["schemas"]["MetricQuality"];
@@ -915,6 +999,44 @@ export interface components {
             /** Format: date-time */
             missingSince: null | string;
             hasIterations: boolean;
+        };
+        QualityBoard: {
+            /** Format: int64 */
+            projectId: number;
+            title: string;
+            organisation: string;
+            url: string;
+            /** Format: int32 */
+            cards: number;
+            /** Format: date */
+            sprintsEndedOn: null | string;
+        };
+        QualityCard: {
+            /** Format: int64 */
+            workItemId: number;
+            /** Format: int64 */
+            projectId: number;
+            project: string;
+            organisation: string;
+            title: string;
+            url: null | string;
+            repository: null | string;
+            status: null | string;
+            isClosed: boolean;
+            /** Format: double */
+            days: null | number;
+            daysAreMinimum: boolean;
+            problems: components["schemas"]["QualityProblem"][];
+            unknownStatuses: string[];
+            labels: string[];
+        };
+        /** @enum {unknown} */
+        QualityProblem: "LongDelivered" | "LongInDevelopment" | "ClosedNotDone" | "OpenInDone" | "NoStatus" | "UnknownStatus" | "EndedSprint";
+        QualityView: {
+            /** Format: int32 */
+            longDays: number;
+            boards: components["schemas"]["QualityBoard"][];
+            cards: components["schemas"]["QualityCard"][];
         };
         /** @enum {unknown} */
         RelationshipDecision: "None" | "Confirmed" | "Rejected" | "Added";
@@ -1158,6 +1280,7 @@ export interface components {
             scopeAtStart: number[];
             scopeAdded: number[];
             scopeRemoved: number[];
+            undated: number[];
         };
         SprintItemView: {
             /** Format: int64 */
@@ -1193,6 +1316,8 @@ export interface components {
             lastActivityAt: null | string;
             attention: components["schemas"]["AttentionReason"][];
             columnDays: (null | number)[];
+            /** Format: date-time */
+            deliveredBy: null | string;
         };
         SprintPeriod: {
             /** Format: int64 */
@@ -1696,6 +1821,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SprintReportView"];
+                };
+            };
+        };
+    };
+    getChanges: {
+        parameters: {
+            query?: {
+                week?: string;
+                organisation?: number;
+                project?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesView"];
+                };
+            };
+        };
+    };
+    getDataQuality: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityView"];
                 };
             };
         };

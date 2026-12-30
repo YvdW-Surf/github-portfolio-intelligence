@@ -74,6 +74,10 @@ public static class Endpoints
             await flow.ItemsAsync(await users.ScopeAsync(http.User.UserId(), ct), new FlowFilter(organisation, project, from, to), metric, ct)).WithName("listFlowItems");
         api.MapGet("/sprints", async (long project, HttpContext http, UserService users, SprintService sprints, CancellationToken ct) =>
             await sprints.ReportAsync(await users.ScopeAsync(http.User.UserId(), ct), project, ct)).WithName("getSprints");
+        api.MapGet("/changes", async (DateOnly? week, long? organisation, long? project, HttpContext http, UserService users, ChangeService changes, CancellationToken ct) =>
+            await changes.WeekAsync(await users.ScopeAsync(http.User.UserId(), ct), week, organisation, project, ct)).WithName("getChanges");
+        api.MapGet("/data-quality", async (HttpContext http, UserService users, QualityService quality, CancellationToken ct) =>
+            await quality.ReportAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("getDataQuality");
         api.MapGet("/statuses", async (long? organisationId, long? projectId, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>
             await config.StatusesAsync(await users.ScopeAsync(http.User.UserId(), ct), http.User.IsInRole(nameof(Role.Administrator)), organisationId, projectId, ct)).WithName("listStatuses");
         api.MapPut("/statuses", async (SaveStatuses body, HttpContext http, UserService users, FlowConfigurationService config, CancellationToken ct) =>

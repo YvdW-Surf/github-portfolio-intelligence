@@ -6,7 +6,8 @@ import { Link } from 'react-router';
 import { client, unwrap, useChange, useRelationships, useRepositories, type Repository } from '../api';
 import { CiLabel, ErrorMessage, Loaded, Page, number, plural } from '../ui';
 import { ViewsMenu } from '../views';
-import { FlowFilterBar, Figure, WeekChart, days, percent, qualityLabels, useFlowFilters } from './FlowPages';
+import { ChangesWidget } from './ChangesPage';
+import { FlowFilterBar, Figure, WeekChart, days, percent, qualityLabels, undatedText, useFlowFilters } from './FlowPages';
 import { BandLabel, bandLabels, bandOf, useHealth, type HealthBand } from './HealthPages';
 
 type FlowView = Awaited<ReturnType<typeof loadFlow>>;
@@ -16,6 +17,7 @@ const loadFlow = (query: Filters['query']) => unwrap(client.GET('/api/flow', { p
 /** The widgets of the portfolio page, in their standard order. A personal layout can change the order and hide some. */
 const widgets: { key: string; title: string }[] = [
   { key: 'attention', title: 'Needs attention' },
+  { key: 'changes', title: 'What changed last week' },
   { key: 'figures', title: 'Key figures' },
   { key: 'throughput', title: 'Completed per week' },
   { key: 'wip', title: 'Work in progress over time' },
@@ -120,11 +122,12 @@ function widget(key: string, view: FlowView, filters: Filters, repositories: Rep
   const previous = 'the period before';
   switch (key) {
     case 'attention': return <Attention view={view} items={items} repositories={repositories} />;
+    case 'changes': return <ChangesWidget organisation={filters.query.organisation} project={filters.query.project} />;
     case 'figures': return (
       <>
       <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
         <Figure label="In progress" value={number(r.inProgress)} to={items('InProgress')} detail={r.age.median !== null ? `Median age ${days(r.age.median)}` : 'Open items in a WIP status'} />
-        <Figure label="Completed" value={number(r.completed)} to={items('Completed')} detail={trend(r.completed, view.previous.completed, (n) => plural(n, 'item'), previous)} />
+        <Figure label="Completed" value={number(r.completed)} to={items('Completed')} detail={<>{trend(r.completed, view.previous.completed, (n) => plural(n, 'item'), previous)}{undatedText(r) && <><br />{undatedText(r)}</>}</>} />
         <Figure label="Median cycle time" value={days(r.cycleTime.median)} to={items('CycleTime')}
           detail={<>From {percent(r.cycleCoverage.share)} of items · {qualityLabels[r.cycleQuality]}<br />{trend(r.cycleTime.median, view.previous.medianCycleDays, days, previous)}</>} />
         <Figure label="Blocked" value={number(r.blocked)} to={items('Blocked')} detail={`${days(r.blockedDays)} blocked in total`} />

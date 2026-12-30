@@ -22,10 +22,12 @@ flowchart LR
 | Menu | Content | Visible to |
 |---|---|---|
 | Portfolio | Key figures, trends and what needs attention | Everyone |
+| What changed | One week on all boards: new, started, delivered, done, moved back, past the SLE | Everyone |
 | Projects | Searchable list, then detail | Everyone |
 | Repositories | Searchable list, then detail | Everyone |
 | Flow analytics | Compare organisations, projects, periods and work types | Everyone |
 | Sprint report | One board per sprint: counts, lead times, SLE, ageing, forecast | Everyone |
+| Data quality | Cards and boards that make figures less reliable, with a link to correct them on GitHub | Everyone |
 | Relationships | Table first, graph as an option | Everyone; editing for Editors |
 | Discovery report | What was found, what could not be read, and messages of the latest synchronisation | Everyone |
 | Configuration | Statuses, work types, blocked rules and health weights per level | Editors |
