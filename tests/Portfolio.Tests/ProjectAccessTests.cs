@@ -17,7 +17,7 @@ public sealed class ProjectAccessTests(PostgresServer postgres) : DiscoveryTest(
     /// <summary>Every page that shows organisation data, as text. The lists of items behind each figure are part of it.</summary>
     private async Task<string> EverythingAsync(HttpClient client)
     {
-        string[] pages = ["/api/organisations", "/api/overview", "/api/projects", "/api/repositories", "/api/relationships", "/api/report", "/api/sync", "/api/flow", "/api/statuses", $"/api/statuses?organisationId={acme}",
+        string[] pages = ["/api/organisations", "/api/overview", "/api/projects", "/api/repositories", "/api/relationships", "/api/relationships/shared-cards", "/api/report", "/api/sync", "/api/flow", "/api/statuses", $"/api/statuses?organisationId={acme}",
             "/api/rules", "/api/repository-health", $"/api/repository-health/weights?organisationId={acme}", .. Enum.GetNames<FlowMetric>().Select(m => $"/api/flow/items?metric={m}")];
         return string.Concat(await Task.WhenAll(pages.Select(p => client.GetStringAsync(p, Ct))));
     }
@@ -39,6 +39,8 @@ public sealed class ProjectAccessTests(PostgresServer postgres) : DiscoveryTest(
         await GrantAsync("viewer-one", Only(hidden));
         var seen = await EverythingAsync(viewer);
         Assert.Contains("Hidden board", seen);
+        // The other board that holds the same issue is not even counted.
+        Assert.Empty(await Get<List<SharedCards>>(viewer, "/api/relationships/shared-cards"));
         Assert.All(others, text => Assert.DoesNotContain(text, seen));
 
         // Totals and counts cover the chosen project and its one repository.

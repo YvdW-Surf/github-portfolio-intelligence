@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/relationships/shared-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSharedCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -1257,6 +1273,14 @@ export interface components {
             inherited: string;
             isOverridden: boolean;
         };
+        SharedCards: {
+            /** Format: int64 */
+            projectId: number;
+            /** Format: int64 */
+            otherProjectId: number;
+            /** Format: int32 */
+            cards: number;
+        };
         SprintFigures: {
             period: components["schemas"]["SprintPeriod"];
             isRunning: boolean;
@@ -1683,6 +1707,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RelationshipView"][];
+                };
+            };
+        };
+    };
+    listSharedCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedCards"][];
                 };
             };
         };

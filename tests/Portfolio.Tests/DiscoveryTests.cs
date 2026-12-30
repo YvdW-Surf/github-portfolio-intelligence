@@ -197,6 +197,9 @@ public sealed class ChangedDataTests(PostgresServer postgres) : DiscoveryTest(po
         var inferred = await RelationAsync("acme/docs");
         Assert.Equal((RelationshipState.Confirmed, true, 2), (linked.State, linked.IsLinked, linked.ItemCount));
         Assert.Equal((RelationshipState.Inferred, 2), (inferred.State, inferred.InferredReferences));
+        // One issue is on both boards, and the pair is there once.
+        var shared = Assert.Single(await Get<List<SharedCards>>(admin, "/api/relationships/shared-cards"));
+        Assert.Equal((1, linked.ProjectId), (shared.Cards, new[] { shared.ProjectId, shared.OtherProjectId }.Single(id => id == linked.ProjectId)));
 
         async Task Decide(RelationshipView r, RelationshipDecision d) => (await Put(admin, $"/api/relationships/{r.ProjectId}/{r.RepositoryId}", new DecideRelationship(d))).EnsureSuccessStatusCode();
         await Decide(linked, RelationshipDecision.Rejected);
@@ -221,7 +224,7 @@ public sealed class VisibilityTests(PostgresServer postgres) : DiscoveryTest(pos
         GitHub.Failing.Add("acme/secret issues");
         await SyncAsync();
         var (_, editor) = await app.UserAsync(admin, "editor-one", Role.Editor);
-        string[] pages = ["/api/overview", "/api/projects", "/api/repositories", "/api/relationships", "/api/report", "/api/sync"];
+        string[] pages = ["/api/overview", "/api/projects", "/api/repositories", "/api/relationships", "/api/relationships/shared-cards", "/api/report", "/api/sync"];
         async Task<string> Everything() => string.Concat(await Task.WhenAll(pages.Select(p => editor.GetStringAsync(p, Ct))));
 
         var nothing = await Everything();

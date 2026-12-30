@@ -178,6 +178,29 @@
         }
       }
     },
+    "/api/relationships/shared-cards": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listSharedCards",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SharedCards"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sync": {
       "get": {
         "tags": [
@@ -3863,6 +3886,28 @@
           },
           "isOverridden": {
             "type": "boolean"
+          }
+        }
+      },
+      "SharedCards": {
+        "required": [
+          "projectId",
+          "otherProjectId",
+          "cards"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "otherProjectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cards": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

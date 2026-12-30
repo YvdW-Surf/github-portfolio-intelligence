@@ -60,6 +60,17 @@ The line under the sprint choice names which columns count as in development, de
 
 **Data quality** lists cards that make the figures less reliable, such as work that has been in Delivered for more than 90 days. Select a number to list the cards behind it, then correct them on GitHub with the link at the end of the row. They leave the list after the next synchronisation. An administrator can change the 90 days under **Settings**.
 
+## Relationships
+
+**Relationships** shows which repositories belong to which boards, as a map: boards on the left, repositories on the right. A solid line is confirmed, and thicker with more cards. A dashed line is a suggestion, because issues refer to each other.
+
+- Select a board or repository to see only what is connected to it, and one step further. Select it again, or press Escape, to see everything.
+- The panel says why each relationship is there. For a board it also names other boards with the same cards.
+- Select a line to see one relationship.
+- Closed boards are left out until you tick **Closed boards**. Rejected relationships are only in the table and in the panel.
+- **Table** has all relationships as a list, to sort, filter and export. Editors can add a relationship there: choose a project and a repository that are not related yet.
+- Editors confirm or reject a suggestion in the panel or in the table, and can undo it. A synchronisation never changes a decision.
+
 ## Filters, views and exports
 
 - **Search** looks through everything known about every item, also what no column shows: descriptions, topics, labels, board names, tags. Several words must all match, in any order.
