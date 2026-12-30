@@ -9,7 +9,7 @@ public partial class Discovery
     /// <summary>
     /// Reads the parent of every known issue and what it waits for, in every run: GitHub does not change the update time of an issue
     /// when a link is added (61 of 312 checked on 2026-12-30), so reading only changed issues would miss links. It takes one request per 100 issues.
-    /// For open issues it also reads what may become a link: checklists and mentions.
+    /// For open issues it also reads what may become a link: checklists and mentions, and the due date of the milestone.
     /// </summary>
     private async Task LinksAsync(Run run, IReadOnlyList<Organisation> organisations, CancellationToken ct)
     {
@@ -61,6 +61,7 @@ public partial class Discovery
                     w.BlockedBy = Newest(w.BlockedBy, found.BlockedBy);
                     w.Checklist = Newest(w.Checklist, found.Checklist);
                     w.MentionedIn = Newest(w.MentionedIn, found.MentionedIn);
+                    if (batch.IsOpen && (isComplete || found.DueOn is not null)) w.DueOn = found.DueOn;
                     List<string> Newest(List<string> known, IReadOnlyList<string>? now) => now is null || (!isComplete && now.Count == 0) || known.SequenceEqual(now) ? known : [.. now];
                 }
                 await db.SaveChangesAsync(ct);

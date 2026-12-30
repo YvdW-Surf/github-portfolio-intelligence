@@ -224,6 +224,71 @@
         }
       }
     },
+    "/api/tickets/timeline": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "ticketTimeline",
+        "parameters": [
+          {
+            "name": "add",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tickets/find": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "findTickets",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FoundTicket"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tickets/missing-links": {
       "get": {
         "tags": [
@@ -2410,6 +2475,41 @@
           "basedOnDays": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "FoundTicket": {
+        "required": [
+          "id",
+          "title",
+          "repository",
+          "number",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "repository": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkItemState"
           }
         }
       },
@@ -4967,6 +5067,14 @@
           }
         }
       },
+      "TicketEnd": {
+        "enum": [
+          "Done",
+          "Closed",
+          "Paused",
+          null
+        ]
+      },
       "TicketStage": {
         "enum": [
           "ToDo",
@@ -4980,6 +5088,61 @@
           "Unknown",
           "NoBoard"
         ]
+      },
+      "TicketTime": {
+        "required": [
+          "id",
+          "startedAt",
+          "startIsKnown",
+          "endedAt",
+          "endIsKnown",
+          "end",
+          "dueOn"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "startIsKnown": {
+            "type": "boolean"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endIsKnown": {
+            "type": "boolean"
+          },
+          "end": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TicketEnd"
+              }
+            ]
+          },
+          "dueOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
       },
       "TicketView": {
         "required": [
@@ -5072,6 +5235,27 @@
             "items": {
               "type": "integer",
               "format": "int64"
+            }
+          }
+        }
+      },
+      "TimelineView": {
+        "required": [
+          "tickets",
+          "times"
+        ],
+        "type": "object",
+        "properties": {
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketView"
+            }
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketTime"
             }
           }
         }

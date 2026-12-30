@@ -20,20 +20,50 @@ public sealed record MissingLink(MissingLinkKind Kind, long From, long To, bool 
 /// <param name="Untyped">Open tickets at the top of a tree without a type for that level.</param>
 public sealed record MissingLinksView(IReadOnlyList<TicketView> Tickets, IReadOnlyList<MissingLink> Links, IReadOnlyList<IReadOnlyList<long>> SimilarEpics, IReadOnlyList<long> Untyped);
 
+public sealed record TimelineView(IReadOnlyList<TicketView> Tickets, IReadOnlyList<TicketTime> Times);
+public sealed record FoundTicket(long Id, string Title, string? Repository, int? Number, WorkItemState State);
+
 /// <summary>Issues that GitHub links to each other: parent and child, and blocked by.</summary>
-public class TicketService(IPortfolioDb db, TimeProvider clock)
+public class TicketService(IPortfolioDb db, FlowService flow, TimeProvider clock)
 {
     /// <summary>Every visible issue with at least one link to another visible issue. A link to anything else is left out.</summary>
-    public async Task<IReadOnlyList<TicketView>> LinkedAsync(AccessScope scope, CancellationToken ct)
+    public async Task<IReadOnlyList<TicketView>> LinkedAsync(AccessScope scope, CancellationToken ct) => (await LoadLinkedAsync(scope, [], ct)).Views;
+
+    /// <summary>The linked tickets with the time of the work on them.</summary>
+    /// <param name="others">Tickets without links that have to be there too.</param>
+    public async Task<TimelineView> TimelineAsync(AccessScope scope, long[] others, CancellationToken ct)
+    {
+        var (tickets, views) = await LoadLinkedAsync(scope, others, ct);
+        var data = await flow.LoadAsync(scope, new FlowFilter(null, null, null, null), ct, [.. tickets.Select(w => w.Id)]);
+        var items = data.Evaluate(data.Mappings).ToDictionary(i => i.Issue.WorkItemId);
+        return new(views, [.. tickets.Select(w => TicketTime.Of(w, items.GetValueOrDefault(w.Id)))]);
+    }
+
+    private const int MostFound = 20;
+
+    /// <summary>Tickets that have every word in their title, or in their repository and number, such as "acme/api#12". Open ones first.</summary>
+    public async Task<IReadOnlyList<FoundTicket>> FindAsync(AccessScope scope, string? text, CancellationToken ct)
+    {
+        var words = (text ?? "").ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length is 0 or > 10) return [];
+        var found = db.VisibleIssues(scope).AsNoTracking();
+        foreach (var word in words) found = found.Where(w => (w.Title + " " + (w.RepositoryName ?? "") + "#" + w.Number).ToLower().Contains(word));
+        var number = words.Select(w => int.TryParse(w[(w.LastIndexOf('#') + 1)..], out var n) ? n : (int?)null).FirstOrDefault(n => n is not null);
+        return await found.OrderByDescending(w => number != null && w.Number == number).ThenByDescending(w => w.State == WorkItemState.Open).ThenByDescending(w => w.UpdatedAt).ThenBy(w => w.Id)
+            .Take(MostFound).Select(w => new FoundTicket(w.Id, w.Title, w.RepositoryName, w.Number, w.State)).ToListAsync(ct);
+    }
+
+    private async Task<(IReadOnlyList<WorkItem> Tickets, IReadOnlyList<TicketView> Views)> LoadLinkedAsync(AccessScope scope, long[] others, CancellationToken ct)
     {
         var visible = db.VisibleIssues(scope).AsNoTracking();
         var linking = await visible.Where(w => w.ParentGitHubId != null || w.BlockedBy.Count > 0).ToListAsync(ct);
         var targets = linking.SelectMany(w => w.BlockedBy.Append(w.ParentGitHubId!)).OfType<string>().Distinct().ToArray();
-        var issues = linking.Concat(await visible.Where(w => targets.Contains(w.GitHubId)).ToListAsync(ct)).DistinctBy(w => w.Id).ToDictionary(w => w.GitHubId);
+        var issues = linking.Concat(await visible.Where(w => targets.Contains(w.GitHubId) || others.Contains(w.Id)).ToListAsync(ct)).DistinctBy(w => w.Id).ToDictionary(w => w.GitHubId);
         var links = Links(issues);
         var linked = links.Where(l => l.Value.Parent is not null || l.Value.BlockedBy.Count > 0)
-            .SelectMany(l => l.Value.BlockedBy.Append(l.Key).Append(l.Value.Parent ?? l.Key)).ToHashSet();
-        return await ViewsAsync(scope, [.. issues.Values.Where(w => linked.Contains(w.Id))], links, ct);
+            .SelectMany(l => l.Value.BlockedBy.Append(l.Key).Append(l.Value.Parent ?? l.Key)).Concat(others).ToHashSet();
+        var tickets = issues.Values.Where(w => linked.Contains(w.Id)).ToList();
+        return (tickets, await ViewsAsync(scope, tickets, links, ct));
     }
 
     /// <summary>

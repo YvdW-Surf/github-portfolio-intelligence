@@ -58,6 +58,8 @@ public static class Endpoints
         api.MapGet("/relationships", async (HttpContext http, UserService users, RelationshipService data, CancellationToken ct) => await data.ListAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listRelationships");
         api.MapGet("/relationships/shared-cards", async (HttpContext http, UserService users, RelationshipService data, CancellationToken ct) => await data.SharedAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listSharedCards");
         api.MapGet("/tickets", async (HttpContext http, UserService users, TicketService data, CancellationToken ct) => await data.LinkedAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listLinkedTickets");
+        api.MapGet("/tickets/timeline", async (long[]? add, HttpContext http, UserService users, TicketService data, CancellationToken ct) => await data.TimelineAsync(await users.ScopeAsync(http.User.UserId(), ct), add ?? [], ct)).WithName("ticketTimeline");
+        api.MapGet("/tickets/find", async (string? q, HttpContext http, UserService users, TicketService data, CancellationToken ct) => await data.FindAsync(await users.ScopeAsync(http.User.UserId(), ct), q, ct)).WithName("findTickets");
         api.MapGet("/tickets/missing-links", async (HttpContext http, UserService users, TicketService data, CancellationToken ct) => await data.MissingAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listMissingLinks");
         api.MapPut("/tickets/missing-links/{one:long}/{other:long}", async Task<NoContent> (long one, long other, DismissLink body, HttpContext http, UserService users, TicketService tickets, CancellationToken ct) =>
         {

@@ -134,14 +134,15 @@ public sealed class GitHubReader(GitHubTransport transport) : IGitHubReader
         if (issueIds.Count > IGitHubReader.LinksBatch) throw new ArgumentException($"At most {IGitHubReader.LinksBatch} at a time.", nameof(issueIds));
         var (data, errors) = await transport.QueryAsync(organisation, """
             query($ids:[ID!]!,$mentions:Boolean!){nodes(ids:$ids){... on Issue{id parent{id} blockedBy(first:50){nodes{id}}
-              ... @include(if:$mentions){body repository{nameWithOwner} timelineItems(last:50,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{... on Issue{id}}}}}}}}}
+              ... @include(if:$mentions){body repository{nameWithOwner} milestone{dueOn} timelineItems(last:50,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{... on Issue{id}}}}}}}}}
             """, new { ids = issueIds, mentions = withMentions }, "links between issues", ct);
         return new([.. from n in List(data, "nodes")
                        let id = Str(n, "id")
                        where id is not null
                        select new IssueLinksData(id, Str(Prop(n, "parent"), "id"), Ids(Nodes(n, "blockedBy")),
                            withMentions ? Checklists.Of(Str(n, "body"), Str(Prop(n, "repository"), "nameWithOwner") ?? "") : null,
-                           withMentions ? Ids(Nodes(n, "timelineItems").Select(e => Prop(e, "source"))) : null)], errors);
+                           withMentions ? Ids(Nodes(n, "timelineItems").Select(e => Prop(e, "source"))) : null,
+                           Date(Prop(n, "milestone"), "dueOn") is { } due ? DateOnly.FromDateTime(due.UtcDateTime) : null)], errors);
         static IReadOnlyList<string> Ids(IEnumerable<JsonElement> nodes) => [.. nodes.Select(b => Str(b, "id")).OfType<string>().Distinct().Order(StringComparer.Ordinal)];
     }
 

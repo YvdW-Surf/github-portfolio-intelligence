@@ -106,6 +106,7 @@ erDiagram
     text_array blocked_by "GitHub IDs"
     text_array checklist "such as acme/api#12"
     text_array mentioned_in "GitHub IDs"
+    date due_on "of its milestone"
     timestamptz created_at
     timestamptz closed_at
     boolean created_at_unreliable
@@ -302,7 +303,7 @@ erDiagram
 
 **Manual decisions are separate columns.** Sync writes `is_linked`, `item_count` and `inferred_references`. It never writes `decision`. A rejected relationship stays rejected, even when GitHub reports it again, and the conflict is shown.
 
-**Links between tickets are GitHub IDs, not foreign keys.** A parent or blocking issue can be one that is read later or that the application does not know. The page leaves out links to tickets that the user may not see. `checklist` and `mentioned_in` hold what may become a link. They are read while an issue is open. The text of an issue is not stored, only the issues that its checklists name.
+**Links between tickets are GitHub IDs, not foreign keys.** A parent or blocking issue can be one that is read later or that the application does not know. The page leaves out links to tickets that the user may not see. `checklist` and `mentioned_in` hold what may become a link. They and `due_on` are read while an issue is open. The text of an issue is not stored, only the issues that its checklists name.
 
 **Nothing disappears.** Sync sets `missing_since` instead of deleting rows.
 

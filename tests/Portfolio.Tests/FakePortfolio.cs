@@ -29,6 +29,8 @@ public sealed class FakePortfolio : HttpMessageHandler
     /// <summary>The text of an issue, and the issues that mention it.</summary>
     public Dictionary<string, string> Bodies { get; } = [];
     public Dictionary<string, string[]> Mentions { get; } = [];
+    /// <summary>Due date of the milestone per issue.</summary>
+    public Dictionary<string, DateTimeOffset> Due { get; } = [];
     public sealed record Change(string Id, string ProjectId, string? From, string? To, DateTimeOffset At);
 
     public sealed record Item(string Id, int Number, string Title = "Title", string State = "OPEN", string[]? Labels = null, string[]? ReferencedFrom = null, DateTimeOffset? Updated = null);
@@ -138,6 +140,7 @@ public sealed class FakePortfolio : HttpMessageHandler
                             {
                                 id, parent = parent is null ? null : new { id = parent }, blockedBy = new { nodes = (blockedBy ?? []).Select(b => new { id = b }) },
                                 body = asked ? Bodies.GetValueOrDefault(id, "") : null, repository = new { nameWithOwner = Repos.FirstOrDefault(r => r.Issues.Any(i => i.Id == id))?.Full },
+                                milestone = asked && Due.TryGetValue(id, out var due) ? new { dueOn = due } : null,
                                 timelineItems = new { nodes = (asked ? Mentions.GetValueOrDefault(id, []) : []).Select(m => new { source = new { id = m } }) },
                             };
                         }),

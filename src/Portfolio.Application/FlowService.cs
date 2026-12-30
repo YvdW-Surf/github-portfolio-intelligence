@@ -51,7 +51,7 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
     /// <summary>One issue with its periods on every board the user may see, and what each status means now.</summary>
     public async Task<WorkItemHistoryView> HistoryAsync(AccessScope scope, long workItemId, CancellationToken ct)
     {
-        var data = await LoadAsync(scope, new FlowFilter(null, null, null, null), ct, workItemId);
+        var data = await LoadAsync(scope, new FlowFilter(null, null, null, null), ct, [workItemId]);
         var issue = data.Issues.SingleOrDefault() ?? throw new RuleException("Work item not found.", RuleError.NotFound);
         var item = data.Evaluate(data.Mappings).Single();
         var set = new MappingSet(data.Mappings);
@@ -123,8 +123,8 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
     private const int MaxDays = 5 * 366;
 
     /// <summary>Issues on visible boards, with their periods. Pull requests and drafts are left out, as decided on 2026-12-21.</summary>
-    /// <param name="workItemId">Only this issue, for its history.</param>
-    internal async Task<Loaded> LoadAsync(AccessScope scope, FlowFilter filter, CancellationToken ct, long? workItemId = null)
+    /// <param name="only">Only these issues.</param>
+    internal async Task<Loaded> LoadAsync(AccessScope scope, FlowFilter filter, CancellationToken ct, long[]? only = null)
     {
         var settings = await db.Settings.AsNoTracking().Where(s => s.OrganisationId == null).ToListAsync(ct);
         string Setting(string key) => SettingCatalogue.Resolve(SettingCatalogue.Find(key)!, settings, null);
@@ -145,20 +145,20 @@ public class FlowService(IPortfolioDb db, TimeProvider clock)
         var cards = await (from i in db.BoardItems(scope).AsNoTracking()
                            join p in projects on i.ProjectId equals p.Id
                            join w in db.WorkItems on i.WorkItemId equals (long?)w.Id
-                           where w.Kind == WorkItemKind.Issue && w.MissingSince == null && (workItemId == null || w.Id == workItemId)
+                           where w.Kind == WorkItemKind.Issue && w.MissingSince == null && (only == null || only.Contains(w.Id))
                            // An archived card no longer counts as being on the board, like a card on a closed board.
                            select new { CardId = i.Id, i.ProjectId, i.AddedAt, i.UpdatedAt, p.OrganisationId, IsOpen = !p.IsClosed && !i.IsArchived, Work = w }).ToListAsync(ct);
         var periods = (await (from x in db.StatusPeriods.AsNoTracking()
                               join i in db.BoardItems(scope) on x.ProjectItemId equals i.Id
                               join p in projects on i.ProjectId equals p.Id
-                              where workItemId == null || i.WorkItemId == workItemId
+                              where only == null || (i.WorkItemId != null && only.Contains(i.WorkItemId.Value))
                               select x).ToListAsync(ct)).ToLookup(x => x.ProjectItemId);
         // Moves that GitHub gave no date, and that cannot be placed in the week in which they were noticed.
         var updated = cards.ToDictionary(c => c.CardId, c => c.UpdatedAt);
         var undated = (await (from e in db.EventRecords.AsNoTracking()
                               join i in db.BoardItems(scope) on e.ProjectItemId equals (long?)i.Id
                               join p in projects on i.ProjectId equals p.Id
-                              where e.Source == EventSource.Observed && (workItemId == null || i.WorkItemId == workItemId)
+                              where e.Source == EventSource.Observed && (only == null || (i.WorkItemId != null && only.Contains(i.WorkItemId.Value)))
                               select new { CardId = i.Id, e.ObservedAt, e.ObservedAfter }).ToListAsync(ct))
             .Where(e => updated.TryGetValue(e.CardId, out var at) && !FlowMetrics.IsDated(e.ObservedAt, e.ObservedAfter, at, zone)).Select(e => (e.CardId, (DateTimeOffset?)e.ObservedAt)).ToHashSet();
         var issues = cards.GroupBy(c => c.Work.Id).Select(g =>
