@@ -108,6 +108,7 @@ sequenceDiagram
     W->>G: Changed issues and pull requests
     W->>G: Status history of changed items
     W->>G: Workflows, runs and releases
+    W->>G: Parent and blocking issues of all issues
     W->>DB: Save each page and checkpoint together
     W->>DB: Rebuild status periods of changed items
   end
@@ -132,6 +133,7 @@ Moving a card often does **not** update the issue's own "updated" time. In the d
 | Project | Its update time changed | Covered all 2,283 board items checked |
 | Status history | The board item's update time changed, or its status differs from the one its periods end in | The update time alone missed 5 of 2,283 |
 | Issue details, labels, closing date | The issue's update time changed | Standard GitHub filter |
+| Parent and blocking issues | Every run, for all issues, 100 per request | Adding a parent left the update time unchanged for 61 of 312 issues |
 | Everything | Weekly full check | Finds the few missed changes and removed items |
 
 **Size of a full sync, measured in phase 4:** 1,359 requests for 235 repositories, 46 projects, 8,271 board items and all issues, pull requests and releases. The measurement took five minutes through a slower test connection; the database was 24 MB. For each workflow, the latest 30 runs on the default branch are read. Runs of archived repositories are skipped, because they cannot change.

@@ -17,16 +17,19 @@ const repository = (name, issues) => ({
 const issue = { __typename: 'Issue', id: 'I_1', number: 1, title: 'First ticket', url: 'https://github.test/i', state: 'OPEN', createdAt: day, closedAt: null, updatedAt: day, stateReason: null, issueType: null,
   repository: { id: 'R_gateway', nameWithOwner: 'demo-organisation/gateway', visibility: 'PUBLIC' }, labels: { nodes: [] },
   timelineItems: { nodes: [{ isCrossRepository: true, source: { repository: { id: 'R_handbook' } } }] } };
+// A child in the other repository, on no board.
+const child = { ...issue, id: 'I_2', title: 'Write it down', repository: { id: 'R_handbook', nameWithOwner: 'demo-organisation/handbook', visibility: 'PUBLIC' }, timelineItems: { nodes: [] } };
 // Two weeks each, counted from today, so that the second one is always running.
 const sprint = (id, title, days) => ({ id, title, duration: 14, startDate: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10) });
 const board = { id: 'P_1', number: 1, title: 'Roadmap', shortDescription: null, url: 'https://github.test/p', public: true, closed: false, updatedAt: day,
   repositories: { totalCount: 0, nodes: [] }, field: { options: [{ name: 'To do' }, { name: 'Done' }] },
   fields: { nodes: [{}, { name: 'Sprint', configuration: { iterations: [sprint('it2', 'Sprint 2', -3)], completedIterations: [sprint('it1', 'Sprint 1', -17)] } }] } };
-const answer = (query) => query.includes('nodes(ids') ? { nodes: [{ id: 'I_1', timelineItems: page({ id: 'E_1', createdAt: day, previousStatus: null, status: 'To do', wasAutomated: false, project: { id: 'P_1' } }) }] }
+const answer = (query, { name }) => query.includes('parent{id}') ? { nodes: [{ id: 'I_1', parent: null, blockedBy: { nodes: [] } }, { id: 'I_2', parent: { id: 'I_1' }, blockedBy: { nodes: [] } }] }
+  : query.includes('nodes(ids') ? { nodes: [{ id: 'I_1', timelineItems: page({ id: 'E_1', createdAt: day, previousStatus: null, status: 'To do', wasAutomated: false, project: { id: 'P_1' } }) }] }
   : query.includes('projectsV2') ? { organization: { projectsV2: page(board) } }
-  : query.includes('{organization') ? { organization: { repositories: page(repository('gateway', 1), repository('handbook', 0)) } }
+  : query.includes('{organization') ? { organization: { repositories: page(repository('gateway', 1), repository('handbook', 1)) } }
   : query.includes('node(id') ? { node: { items: page({ id: 'C_1', isArchived: false, createdAt: day, updatedAt: day, fieldValueByName: { name: 'To do' }, iteration: { iterationId: 'it2' }, content: issue }) } }
-  : { repository: { issues: page(issue) } };
+  : { repository: { issues: page(name === 'handbook' ? child : issue) } };
 
 createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost:5091');
@@ -56,7 +59,8 @@ createServer(async (request, response) => {
     if (url.pathname === '/graphql') {
       let body = '';
       for await (const chunk of request) body += chunk;
-      return json({ data: answer(JSON.parse(body).query) });
+      const { query: text, variables } = JSON.parse(body);
+      return json({ data: answer(text, variables) });
     }
     if (url.pathname === '/user') { response.setHeader('x-oauth-scopes', 'repo, read:org, read:project'); return json({ login: 'data-reader' }); }
     if (url.pathname === '/user/orgs') return json([{ id: 1, node_id: 'O_1', login: 'demo-organisation' }]);

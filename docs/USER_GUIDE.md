@@ -71,6 +71,18 @@ The line under the sprint choice names which columns count as in development, de
 - **Table** has all relationships as a list, to sort, filter and export. Editors can add a relationship there: choose a project and a repository that are not related yet.
 - Editors confirm or reject a suggestion in the panel or in the table, and can undo it. A synchronisation never changes a decision.
 
+## Ticket tree
+
+**Ticket tree** shows how tickets belong together: a higher ticket on top, and the tickets below it grouped per repository. The page starts with all tickets that have tickets below them, epics first. The search also looks inside the trees.
+
+- Select a ticket to open its tree. A ticket with its own tickets below it opens as a new tree; any other ticket shows its details in the panel, with links to its history and to GitHub.
+- The colour and the four steps show how far a ticket is: to do, in development, in review or test, delivered, done. They follow the meaning of the status on its board, so a closed ticket that is not in a done status is marked "closed" and does not count as done. A status without a meaning has no colour.
+- "Waits for" appears while a ticket is blocked by another open ticket.
+- "3 of 8 done" counts the tickets at the ends of the branches, not the ones in between.
+- A ticket on several boards shows the status of an open board, the one that changed last.
+
+The links come from GitHub: **sub-issues** for the tree and **blocked by** for waiting. Change them there; they appear here after the next synchronisation. Links to tickets you may not see are left out, without a mention.
+
 ## Filters, views and exports
 
 - **Search** looks through everything known about every item, also what no column shows: descriptions, topics, labels, board names, tags. Several words must all match, in any order.

@@ -201,6 +201,29 @@
         }
       }
     },
+    "/api/tickets": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listLinkedTickets",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TicketView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sync": {
       "get": {
         "tags": [
@@ -4796,6 +4819,115 @@
           "neverComplete": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "TicketStage": {
+        "enum": [
+          "ToDo",
+          "Development",
+          "Review",
+          "Waiting",
+          "Blocked",
+          "Delivered",
+          "Done",
+          "Excluded",
+          "Unknown",
+          "NoBoard"
+        ]
+      },
+      "TicketView": {
+        "required": [
+          "id",
+          "title",
+          "url",
+          "repository",
+          "number",
+          "isPrivate",
+          "state",
+          "issueType",
+          "projectId",
+          "project",
+          "status",
+          "stage",
+          "parentId",
+          "blockedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repository": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "isPrivate": {
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkItemState"
+          },
+          "issueType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "project": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/TicketStage"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },

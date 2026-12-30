@@ -45,6 +45,7 @@ internal static class PortfolioModel
         b.Entity<WorkItem>(e =>
         {
             Named(e, "work_item", x => x.GitHubId);
+            e.Property(x => x.ParentGitHubId).HasColumnName("parent_github_id");
             e.Property(x => x.Kind).HasConversion<string>();
             e.Property(x => x.State).HasConversion<string>();
             e.HasIndex(x => new { x.RepositoryId, x.State });

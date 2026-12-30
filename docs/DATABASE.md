@@ -101,6 +101,8 @@ erDiagram
     text issue_type
     text_array labels
     text_array referenced_from
+    text parent_github_id "may be unknown here"
+    text_array blocked_by "GitHub IDs"
     timestamptz created_at
     timestamptz closed_at
     boolean created_at_unreliable
@@ -291,6 +293,8 @@ erDiagram
 **Events are the source; periods are derived.** `event_record` is only added to. `status_period` can be rebuilt from it at any time. It stores status names without a category, so changing a mapping needs no rebuild.
 
 **Manual decisions are separate columns.** Sync writes `is_linked`, `item_count` and `inferred_references`. It never writes `decision`. A rejected relationship stays rejected, even when GitHub reports it again, and the conflict is shown.
+
+**Links between tickets are GitHub IDs, not foreign keys.** A parent or blocking issue can be one that is read later or that the application does not know. The page leaves out links to tickets that the user may not see.
 
 **Nothing disappears.** Sync sets `missing_since` instead of deleting rows.
 

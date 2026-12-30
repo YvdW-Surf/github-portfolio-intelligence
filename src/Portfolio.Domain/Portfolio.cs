@@ -158,6 +158,10 @@ public class WorkItem
     public bool CreatedAtUnreliable { get; set; }
     /// <summary>GitHub IDs of other repositories that refer to this issue, one entry per reference.</summary>
     public List<string> ReferencedFrom { get; set; } = [];
+    /// <summary>GitHub ID of the parent issue. It can be one that this application does not know.</summary>
+    public string? ParentGitHubId { get; set; }
+    /// <summary>GitHub IDs of the issues that this one waits for, open or closed.</summary>
+    public List<string> BlockedBy { get; set; } = [];
     public DateTimeOffset? MissingSince { get; set; }
 }
 

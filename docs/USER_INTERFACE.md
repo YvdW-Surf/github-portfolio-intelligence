@@ -10,6 +10,7 @@ flowchart LR
   P --> RL[Repositories] --> RD[Repository detail]
   P --> F[Flow analytics]
   P --> REL[Relationships]
+  P --> TT[Ticket tree] --> W
   PD --> L[Work item list]
   F --> L
   L --> W[Work item history] --> GH([GitHub])
@@ -29,6 +30,7 @@ flowchart LR
 | Sprint report | One board per sprint: counts, lead times, SLE, ageing, forecast | Everyone |
 | Data quality | Cards and boards that make figures less reliable, with a link to correct them on GitHub | Everyone |
 | Relationships | Map of boards and repositories that narrows on a click, with a table as second view | Everyone; editing for Editors |
+| Ticket tree | Tickets with the tickets below them, per repository, coloured by how far they are | Everyone |
 | Discovery report | What was found, what could not be read, and messages of the latest synchronisation | Everyone |
 | Configuration | Statuses, work types, blocked rules and health weights per level | Editors |
 | Administration | Organisations, users, sync, audit log | Administrators |
@@ -60,7 +62,7 @@ On every page: filters, data freshness, Sync Now (for Editors) and theme.
 
 **Arrange** moves widgets up or down and hides them. The layout is personal; "Restore the standard layout" removes it. Widgets move with buttons rather than by dragging, so it also works with a keyboard.
 
-**Views** save the current page with its filters under a name, at most 50 per person. The menu is on the Portfolio, Flow analytics, Projects, Repositories and Relationships pages and on the item lists.
+**Views** save the current page with its filters under a name, at most 50 per person. The menu is on the Portfolio, Flow analytics, Projects, Repositories, Relationships and Ticket tree pages and on the item lists.
 
 **Detail pages** open from the lists:
 
@@ -97,7 +99,7 @@ The figures above are examples. The effect is calculated before saving. Statuses
 - **Status is never shown by colour alone.** An icon and a word go with it.
 - **States:** loading placeholders, an empty state that says what to do next, and errors with a retry button.
 - **Old data stays visible** when a sync fails, with the time of the last success.
-- **Small screens:** cards stack and tables show the main columns. On the relationship map the details come above the two columns.
+- **Small screens:** cards stack and tables show the main columns. On the relationship map the details come above the two columns. A wide ticket tree scrolls inside its own area.
 - Personal layouts and views never change shared settings.
 
 ## 5. Colours

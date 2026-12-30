@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLinkedTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -1479,6 +1495,28 @@ export interface components {
             /** Format: int32 */
             neverComplete: number;
         };
+        /** @enum {unknown} */
+        TicketStage: "ToDo" | "Development" | "Review" | "Waiting" | "Blocked" | "Delivered" | "Done" | "Excluded" | "Unknown" | "NoBoard";
+        TicketView: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            url: null | string;
+            repository: null | string;
+            /** Format: int32 */
+            number: null | number;
+            isPrivate: boolean;
+            state: components["schemas"]["WorkItemState"];
+            issueType: null | string;
+            /** Format: int64 */
+            projectId: null | number;
+            project: null | string;
+            status: null | string;
+            stage: components["schemas"]["TicketStage"];
+            /** Format: int64 */
+            parentId: null | number;
+            blockedBy: number[];
+        };
         UpdateOrganisation: {
             isConnected: boolean;
             countsInTotals: boolean;
@@ -1727,6 +1765,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharedCards"][];
+                };
+            };
+        };
+    };
+    listLinkedTickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketView"][];
                 };
             };
         };

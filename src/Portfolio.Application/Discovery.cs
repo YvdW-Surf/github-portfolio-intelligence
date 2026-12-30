@@ -48,6 +48,7 @@ public partial class Discovery(IPortfolioDbFactory databases, IGitHubReader gitH
         }
         // After all boards: an issue's history covers every board it is on, in any organisation.
         await HistoryAsync(run, organisations, ct);
+        await LinksAsync(run, organisations, ct);
         await using (var db = databases.Create())
         {
             // Under the same lock as decisions, so that a decision cannot insert the same row at the same moment.

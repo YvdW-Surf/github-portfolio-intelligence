@@ -596,3 +596,45 @@ test('viewers see the evidence of a line without buttons, and an old view with c
   expect(await screen.findByRole('row', { name: /Platform acme\/docs Rejected/ })).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'Map' })).toBeNull();
 });
+
+test('the ticket tree opens from the overview, groups per repository and explains a ticket', async () => {
+  session('Viewer');
+  const ticket = (id: number, title: string, rest: object) => ({ id, title, url: `https://github.test/${id}`, repository: 'acme/api', number: id, isPrivate: false, state: 'Open', issueType: null, projectId: 1, project: 'Roadmap', status: 'To do', stage: 'ToDo', parentId: null, blockedBy: [], ...rest });
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/views'] = { body: [] };
+  routes['GET /api/tickets'] = { body: [
+    ticket(1, 'Safer sign-in', { issueType: 'Epic', stage: 'Development', status: 'In progress' }), ticket(2, 'Old epic', { issueType: 'Epic', state: 'Closed', stage: 'Done', status: 'Done' }), ticket(3, 'Child of old', { parentId: 2 }),
+    ticket(4, 'Add a key', { parentId: 1, stage: 'Done', status: 'Done' }), ticket(7, 'Test the key', { parentId: 1, stage: 'Done', status: 'Done' }), ticket(5, 'Show the key', { parentId: 1, repository: 'acme/web', blockedBy: [6] }), ticket(6, 'Choose a library', { projectId: null, project: null, status: null, stage: 'NoBoard' }),
+  ] };
+  open('/tickets');
+  const epics = within(await screen.findByRole('region', { name: 'Epics' }));
+  expect(epics.getAllByRole('link')).toHaveLength(1);
+  // The search also finds a ticket inside a tree.
+  await userEvent.type(screen.getByLabelText('Find a ticket'), 'old');
+  expect(screen.getByText('Nothing found')).toBeTruthy();
+  await userEvent.click(screen.getByLabelText('Closed ones too (1)'));
+  expect(screen.getByRole('link', { name: /Old epic/ })).toBeTruthy();
+  await userEvent.clear(screen.getByLabelText('Find a ticket'));
+
+  await userEvent.click(screen.getByRole('link', { name: /Safer sign-in.*2 of 3 done/ }));
+  const tree = within(screen.getByRole('region', { name: 'Tree' })), details = within(screen.getByRole('region', { name: 'Details' }));
+  // The group names the repository, so its cards have only the number.
+  expect(within(tree.getByRole('group', { name: 'acme/api' })).getAllByRole('link').map((l) => l.textContent)).toEqual([expect.stringMatching(/Add a key#4/), expect.stringMatching(/Test the key#7/)]);
+  await userEvent.click(within(tree.getByRole('group', { name: 'acme/web' })).getByRole('link', { name: /Show the key.*waits for api#6/ }));
+  expect(details.getByRole('heading', { name: 'Show the key' })).toBeTruthy();
+  expect(details.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/items/5');
+  await userEvent.click(details.getByRole('link', { name: 'Choose a library' }));
+  // It is on no board, so it has no history here.
+  expect(within(screen.getByRole('region', { name: 'Details' })).queryByRole('link', { name: 'History' })).toBeNull();
+  expect(screen.getByText('No tickets below this one.')).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'Details' })).getByText('Other tickets wait for this one')).toBeTruthy();
+});
+
+test('a ticket without links says so', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/views'] = { body: [] };
+  routes['GET /api/tickets'] = { body: [] };
+  open('/tickets?ticket=99');
+  expect(await screen.findByText('No linked tickets yet')).toBeTruthy();
+});

@@ -17,7 +17,7 @@ public sealed class ProjectAccessTests(PostgresServer postgres) : DiscoveryTest(
     /// <summary>Every page that shows organisation data, as text. The lists of items behind each figure are part of it.</summary>
     private async Task<string> EverythingAsync(HttpClient client)
     {
-        string[] pages = ["/api/organisations", "/api/overview", "/api/projects", "/api/repositories", "/api/relationships", "/api/relationships/shared-cards", "/api/report", "/api/sync", "/api/flow", "/api/statuses", $"/api/statuses?organisationId={acme}",
+        string[] pages = ["/api/organisations", "/api/overview", "/api/projects", "/api/repositories", "/api/relationships", "/api/relationships/shared-cards", "/api/tickets", "/api/report", "/api/sync", "/api/flow", "/api/statuses", $"/api/statuses?organisationId={acme}",
             "/api/rules", "/api/repository-health", $"/api/repository-health/weights?organisationId={acme}", .. Enum.GetNames<FlowMetric>().Select(m => $"/api/flow/items?metric={m}")];
         return string.Concat(await Task.WhenAll(pages.Select(p => client.GetStringAsync(p, Ct))));
     }
