@@ -224,6 +224,69 @@
         }
       }
     },
+    "/api/tickets/missing-links": {
+      "get": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "listMissingLinks",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingLinksView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tickets/missing-links/{one}/{other}": {
+      "put": {
+        "tags": [
+          "Portfolio.Api"
+        ],
+        "operationId": "dismissMissingLink",
+        "parameters": [
+          {
+            "name": "one",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "other",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/sync": {
       "get": {
         "tags": [
@@ -1950,6 +2013,17 @@
           }
         }
       },
+      "DismissLink": {
+        "required": [
+          "isDismissed"
+        ],
+        "type": "object",
+        "properties": {
+          "isDismissed": {
+            "type": "boolean"
+          }
+        }
+      },
       "FlowActivity": {
         "enum": [
           "Active",
@@ -2584,6 +2658,77 @@
           "Incomplete",
           "Unavailable"
         ]
+      },
+      "MissingLink": {
+        "required": [
+          "kind",
+          "from",
+          "to",
+          "isDismissed"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MissingLinkKind"
+          },
+          "from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "isDismissed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MissingLinkKind": {
+        "enum": [
+          "Checklist",
+          "Mention"
+        ]
+      },
+      "MissingLinksView": {
+        "required": [
+          "tickets",
+          "links",
+          "similarEpics",
+          "untyped"
+        ],
+        "type": "object",
+        "properties": {
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketView"
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingLink"
+            }
+          },
+          "similarEpics": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          "untyped": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
       },
       "NewRule": {
         "required": [

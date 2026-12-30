@@ -42,6 +42,13 @@ internal static class PortfolioModel
             e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId);
             e.HasOne<Repository>().WithMany().HasForeignKey(x => x.RepositoryId);
         });
+        b.Entity<DismissedLink>(e =>
+        {
+            e.ToTable("dismissed_link");
+            e.HasIndex(x => new { x.FirstId, x.SecondId }).IsUnique();
+            e.HasOne<WorkItem>().WithMany().HasForeignKey(x => x.FirstId);
+            e.HasOne<WorkItem>().WithMany().HasForeignKey(x => x.SecondId);
+        });
         b.Entity<WorkItem>(e =>
         {
             Named(e, "work_item", x => x.GitHubId);

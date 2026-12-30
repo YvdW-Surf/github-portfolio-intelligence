@@ -19,17 +19,19 @@ const issue = { __typename: 'Issue', id: 'I_1', number: 1, title: 'First ticket'
   timelineItems: { nodes: [{ isCrossRepository: true, source: { repository: { id: 'R_handbook' } } }] } };
 // A child in the other repository, on no board.
 const child = { ...issue, id: 'I_2', title: 'Write it down', repository: { id: 'R_handbook', nameWithOwner: 'demo-organisation/handbook', visibility: 'PUBLIC' }, timelineItems: { nodes: [] } };
+// Named in a checklist of the first ticket, but no child of it.
+const named = { ...child, id: 'I_3', number: 2, title: 'Tell everyone' };
 // Two weeks each, counted from today, so that the second one is always running.
 const sprint = (id, title, days) => ({ id, title, duration: 14, startDate: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10) });
 const board = { id: 'P_1', number: 1, title: 'Roadmap', shortDescription: null, url: 'https://github.test/p', public: true, closed: false, updatedAt: day,
   repositories: { totalCount: 0, nodes: [] }, field: { options: [{ name: 'To do' }, { name: 'Done' }] },
   fields: { nodes: [{}, { name: 'Sprint', configuration: { iterations: [sprint('it2', 'Sprint 2', -3)], completedIterations: [sprint('it1', 'Sprint 1', -17)] } }] } };
-const answer = (query, { name }) => query.includes('parent{id}') ? { nodes: [{ id: 'I_1', parent: null, blockedBy: { nodes: [] } }, { id: 'I_2', parent: { id: 'I_1' }, blockedBy: { nodes: [] } }] }
+const answer = (query, { name }) => query.includes('parent{id}') ? { nodes: [{ id: 'I_1', parent: null, blockedBy: { nodes: [] }, body: '- [ ] demo-organisation/handbook#2', repository: { nameWithOwner: 'demo-organisation/gateway' } }, { id: 'I_2', parent: { id: 'I_1' }, blockedBy: { nodes: [] } }, { id: 'I_3', parent: null, blockedBy: { nodes: [] } }] }
   : query.includes('nodes(ids') ? { nodes: [{ id: 'I_1', timelineItems: page({ id: 'E_1', createdAt: day, previousStatus: null, status: 'To do', wasAutomated: false, project: { id: 'P_1' } }) }] }
   : query.includes('projectsV2') ? { organization: { projectsV2: page(board) } }
-  : query.includes('{organization') ? { organization: { repositories: page(repository('gateway', 1), repository('handbook', 1)) } }
+  : query.includes('{organization') ? { organization: { repositories: page(repository('gateway', 1), repository('handbook', 2)) } }
   : query.includes('node(id') ? { node: { items: page({ id: 'C_1', isArchived: false, createdAt: day, updatedAt: day, fieldValueByName: { name: 'To do' }, iteration: { iterationId: 'it2' }, content: issue }) } }
-  : { repository: { issues: page(name === 'handbook' ? child : issue) } };
+  : { repository: { issues: name === 'handbook' ? page(child, named) : page(issue) } };
 
 createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost:5091');

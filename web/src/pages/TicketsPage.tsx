@@ -9,14 +9,14 @@ import { Empty, Loaded, Page, number, plural } from '../ui';
 import { ViewsMenu } from '../views';
 
 /** The name, and how many of the four steps are filled. */
-const looks: Record<TicketStage, [label: string, steps: number]> = {
+export const looks: Record<TicketStage, [label: string, steps: number]> = {
   ToDo: ['To do', 0], Development: ['In development', 1], Review: ['In review or test', 2], Delivered: ['Delivered, not done', 3], Done: ['Done', 4],
   Waiting: ['Waiting', 1], Blocked: ['Blocked', 1], Excluded: ['Does not count', 0], Unknown: ['Status without a meaning', 0], NoBoard: ['Not on a board', 0],
 };
 const shortName = (t: Ticket) => `${t.repository?.split('/').at(-1) ?? ''}#${t.number}`;
 const shown = 6;
 
-const Steps = ({ stage }: { stage: TicketStage }) => <span className="ticket-steps" data-stage={stage} aria-hidden>{[1, 2, 3, 4].map((i) => <i key={i} data-filled={i <= looks[stage][1] || undefined} />)}</span>;
+export const Steps = ({ stage }: { stage: TicketStage }) => <span className="ticket-steps" data-stage={stage} aria-hidden>{[1, 2, 3, 4].map((i) => <i key={i} data-filled={i <= looks[stage][1] || undefined} />)}</span>;
 const Legend = () => (
   <Group gap="md" className="ticket-legend">
     {(['ToDo', 'Development', 'Review', 'Delivered', 'Done'] as const).map((s) => <span key={s}><Steps stage={s} /> {looks[s][0]}</span>)}

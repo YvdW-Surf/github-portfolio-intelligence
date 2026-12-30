@@ -129,15 +129,20 @@ public sealed class GitHubReader(GitHubTransport transport) : IGitHubReader
         return new(events, [.. problems]);
     }
 
-    public async Task<Listing<IssueLinksData>> IssueLinksAsync(string organisation, IReadOnlyList<string> issueIds, CancellationToken ct)
+    public async Task<Listing<IssueLinksData>> IssueLinksAsync(string organisation, IReadOnlyList<string> issueIds, bool withMentions, CancellationToken ct)
     {
         if (issueIds.Count > IGitHubReader.LinksBatch) throw new ArgumentException($"At most {IGitHubReader.LinksBatch} at a time.", nameof(issueIds));
-        var (data, errors) = await transport.QueryAsync(organisation, "query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id parent{id} blockedBy(first:50){nodes{id}}}}}",
-            new { ids = issueIds }, "links between issues", ct);
+        var (data, errors) = await transport.QueryAsync(organisation, """
+            query($ids:[ID!]!,$mentions:Boolean!){nodes(ids:$ids){... on Issue{id parent{id} blockedBy(first:50){nodes{id}}
+              ... @include(if:$mentions){body repository{nameWithOwner} timelineItems(last:50,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{... on Issue{id}}}}}}}}}
+            """, new { ids = issueIds, mentions = withMentions }, "links between issues", ct);
         return new([.. from n in List(data, "nodes")
                        let id = Str(n, "id")
                        where id is not null
-                       select new IssueLinksData(id, Str(Prop(n, "parent"), "id"), [.. Nodes(n, "blockedBy").Select(b => Str(b, "id")).OfType<string>().Order(StringComparer.Ordinal)])], errors);
+                       select new IssueLinksData(id, Str(Prop(n, "parent"), "id"), Ids(Nodes(n, "blockedBy")),
+                           withMentions ? Checklists.Of(Str(n, "body"), Str(Prop(n, "repository"), "nameWithOwner") ?? "") : null,
+                           withMentions ? Ids(Nodes(n, "timelineItems").Select(e => Prop(e, "source"))) : null)], errors);
+        static IReadOnlyList<string> Ids(IEnumerable<JsonElement> nodes) => [.. nodes.Select(b => Str(b, "id")).OfType<string>().Distinct().Order(StringComparer.Ordinal)];
     }
 
     private static WorkItemData? ReadItem(JsonElement n)

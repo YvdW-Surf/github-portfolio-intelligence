@@ -14,6 +14,7 @@ public interface IPortfolioDb : IAsyncDisposable
     DbSet<Project> Projects { get; }
     DbSet<ProjectRepository> ProjectRepositories { get; }
     DbSet<WorkItem> WorkItems { get; }
+    DbSet<DismissedLink> DismissedLinks { get; }
     DbSet<ProjectItem> ProjectItems { get; }
     DbSet<ProjectIteration> ProjectIterations { get; }
     DbSet<PlannedItem> PlannedItems { get; }

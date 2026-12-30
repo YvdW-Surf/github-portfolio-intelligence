@@ -171,6 +171,36 @@ namespace Portfolio.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Portfolio.Domain.DismissedLink", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("FirstId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("first_id");
+
+                    b.Property<long>("SecondId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("second_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dismissed_link");
+
+                    b.HasIndex("SecondId")
+                        .HasDatabaseName("ix_dismissed_link_second_id");
+
+                    b.HasIndex("FirstId", "SecondId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_dismissed_link_first_id_second_id");
+
+                    b.ToTable("dismissed_link", (string)null);
+                });
+
             modelBuilder.Entity("Portfolio.Domain.EventRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -1312,6 +1342,11 @@ namespace Portfolio.Infrastructure.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("blocked_by");
 
+                    b.PrimitiveCollection<List<string>>("Checklist")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("checklist");
+
                     b.Property<string>("CloseReason")
                         .HasColumnType("text")
                         .HasColumnName("close_reason");
@@ -1350,6 +1385,11 @@ namespace Portfolio.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("labels");
+
+                    b.PrimitiveCollection<List<string>>("MentionedIn")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("mentioned_in");
 
                     b.Property<DateTimeOffset?>("MissingSince")
                         .HasColumnType("timestamp with time zone")
@@ -1558,6 +1598,23 @@ namespace Portfolio.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("ProjectId")
                         .HasConstraintName("fk_classification_rule_project_project_id");
+                });
+
+            modelBuilder.Entity("Portfolio.Domain.DismissedLink", b =>
+                {
+                    b.HasOne("Portfolio.Domain.WorkItem", null)
+                        .WithMany()
+                        .HasForeignKey("FirstId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dismissed_link_work_items_first_id");
+
+                    b.HasOne("Portfolio.Domain.WorkItem", null)
+                        .WithMany()
+                        .HasForeignKey("SecondId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dismissed_link_work_items_second_id");
                 });
 
             modelBuilder.Entity("Portfolio.Domain.EventRecord", b =>
