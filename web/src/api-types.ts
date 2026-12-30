@@ -164,6 +164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tickets/missing-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMissingLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tickets/missing-links/{one}/{other}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["dismissMissingLink"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -773,6 +805,9 @@ export interface components {
         DecideRelationship: {
             decision: components["schemas"]["RelationshipDecision"];
         };
+        DismissLink: {
+            isDismissed: boolean;
+        };
         /** @enum {unknown} */
         FlowActivity: "Active" | "Waiting" | "Blocked" | null;
         FlowItemView: {
@@ -932,6 +967,22 @@ export interface components {
         MappingLevel: "Portfolio" | "Organisation" | "Project";
         /** @enum {unknown} */
         MetricQuality: "GitHubHistory" | "Observed" | "Estimated" | "Incomplete" | "Unavailable";
+        MissingLink: {
+            kind: components["schemas"]["MissingLinkKind"];
+            /** Format: int64 */
+            from: number;
+            /** Format: int64 */
+            to: number;
+            isDismissed: boolean;
+        };
+        /** @enum {unknown} */
+        MissingLinkKind: "Checklist" | "Mention";
+        MissingLinksView: {
+            tickets: components["schemas"]["TicketView"][];
+            links: components["schemas"]["MissingLink"][];
+            similarEpics: number[][];
+            untyped: number[];
+        };
         NewRule: {
             /** Format: int64 */
             organisationId: null | number;
@@ -1786,6 +1837,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TicketView"][];
                 };
+            };
+        };
+    };
+    listMissingLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingLinksView"];
+                };
+            };
+        };
+    };
+    dismissMissingLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                one: number;
+                other: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissLink"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

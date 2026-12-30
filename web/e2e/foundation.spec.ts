@@ -114,6 +114,14 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
   await expect(admin.getByRole('region', { name: 'Details' })).toContainText('Not on a board');
   await admin.goBack();
   await expect(admin.getByRole('region', { name: 'Details' }).getByRole('heading', { name: 'First ticket' })).toBeVisible();
+  await admin.getByRole('link', { name: 'Missing links' }).click();
+  await expect(admin.getByRole('row', { name: /First ticket.*In its checklist.*Tell everyone/ })).toBeVisible();
+  await expect(admin.getByRole('region', { name: /without the type/ })).toContainText('First ticket');
+  await admin.getByRole('button', { name: 'Not a link: First ticket and Tell everyone' }).click();
+  await expect(admin.getByRole('row', { name: /Tell everyone/ })).toHaveCount(0);
+  await admin.getByLabel('Dismissed too (1)').check();
+  await admin.getByRole('button', { name: 'Undo for First ticket and Tell everyone' }).click();
+  await expect(admin.getByRole('button', { name: 'Not a link: First ticket and Tell everyone' })).toBeVisible();
 
   await admin.getByRole('link', { name: 'Flow analytics' }).click();
   await expect(admin.getByText(/left out: a status has no meaning yet/)).toBeVisible();

@@ -11,6 +11,7 @@ flowchart LR
   P --> F[Flow analytics]
   P --> REL[Relationships]
   P --> TT[Ticket tree] --> W
+  P --> ML[Missing links] --> GH
   PD --> L[Work item list]
   F --> L
   L --> W[Work item history] --> GH([GitHub])
@@ -31,6 +32,7 @@ flowchart LR
 | Data quality | Cards and boards that make figures less reliable, with a link to correct them on GitHub | Everyone |
 | Relationships | Map of boards and repositories that narrows on a click, with a table as second view | Everyone; editing for Editors |
 | Ticket tree | Tickets with the tickets below them, per repository, coloured by how far they are | Everyone |
+| Missing links | Tickets that name each other without a link, similar epics, and parents without the type Epic | Everyone; dismissing for Editors |
 | Discovery report | What was found, what could not be read, and messages of the latest synchronisation | Everyone |
 | Configuration | Statuses, work types, blocked rules and health weights per level | Editors |
 | Administration | Organisations, users, sync, audit log | Administrators |
@@ -62,7 +64,7 @@ On every page: filters, data freshness, Sync Now (for Editors) and theme.
 
 **Arrange** moves widgets up or down and hides them. The layout is personal; "Restore the standard layout" removes it. Widgets move with buttons rather than by dragging, so it also works with a keyboard.
 
-**Views** save the current page with its filters under a name, at most 50 per person. The menu is on the Portfolio, Flow analytics, Projects, Repositories, Relationships and Ticket tree pages and on the item lists.
+**Views** save the current page with its filters under a name, at most 50 per person. The menu is on the Portfolio, Flow analytics, Projects, Repositories, Relationships, Ticket tree and Missing links pages and on the item lists.
 
 **Detail pages** open from the lists:
 

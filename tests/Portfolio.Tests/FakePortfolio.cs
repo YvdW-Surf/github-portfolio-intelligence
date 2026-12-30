@@ -26,6 +26,9 @@ public sealed class FakePortfolio : HttpMessageHandler
     public Dictionary<string, List<Change>> History { get; } = [];
     /// <summary>Parent and blocking issues per issue. Like GitHub, adding one does not change the update time of the issue.</summary>
     public Dictionary<string, (string? Parent, string[] BlockedBy)> Links { get; } = [];
+    /// <summary>The text of an issue, and the issues that mention it.</summary>
+    public Dictionary<string, string> Bodies { get; } = [];
+    public Dictionary<string, string[]> Mentions { get; } = [];
     public sealed record Change(string Id, string ProjectId, string? From, string? To, DateTimeOffset At);
 
     public sealed record Item(string Id, int Number, string Title = "Title", string State = "OPEN", string[]? Labels = null, string[]? ReferencedFrom = null, DateTimeOffset? Updated = null);
@@ -130,7 +133,13 @@ public sealed class FakePortfolio : HttpMessageHandler
                         nodes = ids.Select(id =>
                         {
                             var (parent, blockedBy) = bad.Contains(id) ? default : Links.GetValueOrDefault(id, (null, []));
-                            return new { id, parent = parent is null ? null : new { id = parent }, blockedBy = new { nodes = (blockedBy ?? []).Select(b => new { id = b }) } };
+                            var asked = body.GetProperty("variables").GetProperty("mentions").GetBoolean() && !bad.Contains(id);
+                            return new
+                            {
+                                id, parent = parent is null ? null : new { id = parent }, blockedBy = new { nodes = (blockedBy ?? []).Select(b => new { id = b }) },
+                                body = asked ? Bodies.GetValueOrDefault(id, "") : null, repository = new { nameWithOwner = Repos.FirstOrDefault(r => r.Issues.Any(i => i.Id == id))?.Full },
+                                timelineItems = new { nodes = (asked ? Mentions.GetValueOrDefault(id, []) : []).Select(m => new { source = new { id = m } }) },
+                            };
                         }),
                     },
                     errors = bad.Select(id => new { type = "FORBIDDEN", message = "No permission for this link" }),

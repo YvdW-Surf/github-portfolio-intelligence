@@ -83,6 +83,23 @@ The line under the sprint choice names which columns count as in development, de
 
 The links come from GitHub: **sub-issues** for the tree and **blocked by** for waiting. Change them there; they appear here after the next synchronisation. Links to tickets you may not see are left out, without a mention.
 
+## Missing links
+
+**Missing links** lists relationships that people wrote in open tickets but did not make a link on GitHub. These are suggestions; the application never changes a ticket.
+
+| Part | What to do |
+|---|---|
+| In its checklist | The other ticket is probably a child. Add it as a sub-issue |
+| Mentions it | Often only "see also", and then nothing has to change. Look first at mentions between different repositories |
+| Epics that may belong together | Open epics without a parent whose titles start with the same two words. Put one ticket above them, or close a duplicate |
+| Work as an epic, without the type | They have tickets below them. Give them the type Epic on GitHub if they are one |
+
+- Titles open the ticket on GitHub, where you make the link. The suggestion leaves the list after the next synchronisation.
+- Editors can take a suggestion off the list with **Not a link**. That counts for everyone, and nothing changes on GitHub. **Dismissed too** shows them again, with **Undo**.
+- A ticket that already has a parent is not suggested as a child, because GitHub allows only one parent.
+- GitHub can put a sub-issue on the board of its parent by itself. Turn off **Auto-add sub-issues to project** in the workflows of that board first if you do not want that.
+- When a ticket you may not see is involved, the suggestion is left out.
+
 ## Filters, views and exports
 
 - **Search** looks through everything known about every item, also what no column shows: descriptions, topics, labels, board names, tags. Several words must all match, in any order.
@@ -93,7 +110,7 @@ The links come from GitHub: **sub-issues** for the tree and **blocked by** for w
 - Filters and sorting are part of the page address. Copy the address to share what you see; the receiver sees only what they may see.
 - **Views** saves the page with its filters under a name. Your views are yours alone.
 - **Arrange** on the Portfolio page moves or hides widgets, for you only.
-- **Export CSV** on Projects, Repositories, Relationships and the item lists downloads all rows that match, with the filters and the order of the page. Dates are written as `2026-12-21` and decimals with a point. In Excel, open the file through **Data > From Text/CSV** if everything lands in one column.
+- **Export CSV** on Projects, Repositories, Relationships, Missing links and the item lists downloads all rows that match, with the filters and the order of the page. Dates are written as `2026-12-21` and decimals with a point. In Excel, open the file through **Data > From Text/CSV** if everything lands in one column.
 
 ## For editors: give statuses their meaning
 

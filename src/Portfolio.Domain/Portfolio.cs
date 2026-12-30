@@ -132,6 +132,17 @@ public class ProjectRepository
     };
 }
 
+/// <summary>Two tickets of which a person decided that they need no link. Which one names the other does not matter.</summary>
+public class DismissedLink
+{
+    public long Id { get; set; }
+    /// <summary>The lower of the two work item IDs.</summary>
+    public long FirstId { get; set; }
+    public long SecondId { get; set; }
+
+    public static (long First, long Second) Pair(long one, long other) => (Math.Min(one, other), Math.Max(one, other));
+}
+
 public enum WorkItemKind { Issue, PullRequest, Draft }
 public enum WorkItemState { Open, Closed, Merged }
 
@@ -162,6 +173,10 @@ public class WorkItem
     public string? ParentGitHubId { get; set; }
     /// <summary>GitHub IDs of the issues that this one waits for, open or closed.</summary>
     public List<string> BlockedBy { get; set; } = [];
+    /// <summary>Issues named in the checklists of its text, such as "acme/api#12" in lower case. Read while the issue is open.</summary>
+    public List<string> Checklist { get; set; } = [];
+    /// <summary>GitHub IDs of the issues that mention this one. Read while the issue is open.</summary>
+    public List<string> MentionedIn { get; set; } = [];
     public DateTimeOffset? MissingSince { get; set; }
 }
 

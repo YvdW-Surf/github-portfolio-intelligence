@@ -638,3 +638,58 @@ test('a ticket without links says so', async () => {
   open('/tickets?ticket=99');
   expect(await screen.findByText('No linked tickets yet')).toBeTruthy();
 });
+
+test('missing links show checklists first, and similar epics and epics without the type apart', async () => {
+  session('Viewer');
+  const ticket = (id: number, title: string, rest: object = {}) => ({ id, title, url: `https://github.com/acme/api/issues/${id}`, repository: 'acme/api', number: id, isPrivate: false, state: 'Open', issueType: null, projectId: 1, project: 'Roadmap', status: 'To do', stage: 'ToDo', parentId: null, blockedBy: [], ...rest });
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/views'] = { body: [] };
+  routes['GET /api/tickets/missing-links'] = { body: {
+    tickets: [ticket(1, 'Plan the move'), ticket(2, 'Move the data', { state: 'Closed' }), ticket(3, 'Write the guide', { repository: 'acme/docs' }), ticket(4, 'Servers part one'), ticket(5, 'Servers part two')],
+    links: [{ kind: 'Mention', from: 1, to: 4, isDismissed: false }, { kind: 'Mention', from: 5, to: 3, isDismissed: false }, { kind: 'Checklist', from: 1, to: 2, isDismissed: false }], similarEpics: [[4, 5]], untyped: [1],
+  } };
+  open('/missing-links');
+  const pairs = within(await screen.findByRole('region', { name: 'Tickets that name each other' }));
+  const rows = () => pairs.getAllByRole('row').slice(1).map((r) => r.textContent);
+  // Then mentions, those between two repositories first.
+  expect(rows()).toEqual([expect.stringMatching(/Plan the move.*In its checklistMove the data.*closed/), expect.stringMatching(/Servers part two.*Write the guide.*Different/), expect.stringMatching(/Plan the move.*Mentions it.*Servers part one.*Same/)]);
+  expect(pairs.getByRole('link', { name: 'Move the data' }).getAttribute('href')).toBe('https://github.com/acme/api/issues/2');
+  expect(within(screen.getByRole('region', { name: 'Epics that may belong together (1)' })).getAllByRole('link')).toHaveLength(2);
+  expect(within(screen.getByRole('region', { name: 'Work as an epic, without the type (1)' })).getByRole('link', { name: 'Plan the move' })).toBeTruthy();
+  // Viewers cannot dismiss, and there is nothing dismissed to show.
+  expect(pairs.queryByRole('button', { name: /Not a link/ })).toBeNull();
+  expect(pairs.queryByRole('checkbox')).toBeNull();
+  await userEvent.type(screen.getByRole('searchbox'), 'docs#3');
+  expect(rows()).toEqual([expect.stringMatching(/Write the guide/)]);
+});
+
+test('without suggestions the page for missing links says so', async () => {
+  session('Viewer');
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/views'] = { body: [] };
+  routes['GET /api/tickets/missing-links'] = { body: { tickets: [], links: [], similarEpics: [], untyped: [] } };
+  open('/missing-links');
+  expect(await screen.findByText('Nothing to suggest')).toBeTruthy();
+});
+
+test('an editor dismisses a suggestion, finds it back and undoes it', async () => {
+  session('Editor');
+  const ticket = (id: number, title: string) => ({ id, title, url: null, repository: 'acme/api', number: id, isPrivate: false, state: 'Open', issueType: null, projectId: 1, project: 'Roadmap', status: 'To do', stage: 'ToDo', parentId: null, blockedBy: [] });
+  const answer = (isDismissed: boolean) => ({ body: { tickets: [ticket(1, 'Plan'), ticket(2, 'Build'), ticket(3, 'Test')], links: [{ kind: 'Mention', from: 2, to: 1, isDismissed }, { kind: 'Mention', from: 3, to: 1, isDismissed: false }], similarEpics: [], untyped: [] } });
+  routes['GET /api/organisations'] = { body: [organisation] };
+  routes['GET /api/views'] = { body: [] };
+  routes['GET /api/tickets/missing-links'] = answer(false);
+  routes['PUT /api/tickets/missing-links/2/1'] = { body: null };
+  open('/missing-links');
+  const button = await screen.findByRole('button', { name: 'Not a link: Build and Plan' });
+  routes['GET /api/tickets/missing-links'] = answer(true);
+  await userEvent.click(button);
+  const checkbox = await screen.findByLabelText('Dismissed too (1)');
+  expect(screen.queryByRole('row', { name: /Build/ })).toBeNull();
+  expect(screen.getByRole('row', { name: /Test/ })).toBeTruthy();
+  await userEvent.click(checkbox);
+  routes['GET /api/tickets/missing-links'] = answer(false);
+  await userEvent.click(screen.getByRole('button', { name: 'Undo for Build and Plan' }));
+  expect(await screen.findByRole('button', { name: 'Not a link: Build and Plan' })).toBeTruthy();
+  expect(await Promise.all(requests.filter((r) => r.method === 'PUT').map((r) => r.json()))).toEqual([{ isDismissed: true }, { isDismissed: false }]);
+});

@@ -2,7 +2,7 @@ import { ActionIcon, Alert, AppShell, Badge, Box, Burger, Button, Card, Center, 
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconBrandGithub, IconBuilding, IconChartLine, IconClipboardList, IconDeviceDesktop, IconFolders, IconGitFork, IconHistory, IconLayoutDashboard,
-  IconAdjustments, IconArrowsExchange, IconBinaryTree, IconListCheck, IconLogout, IconMoon, IconRun, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
+  IconAdjustments, IconArrowsExchange, IconBinaryTree, IconLinkPlus, IconListCheck, IconLogout, IconMoon, IconRun, IconSettings, IconSun, IconTopologyStar3, IconUsers, type Icon,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -18,6 +18,7 @@ import { ProjectPage, RepositoryPage, WorkItemPage } from './pages/DetailPages';
 import { ChangesPage } from './pages/ChangesPage';
 import { QualityPage } from './pages/QualityPage';
 import { SprintsPage } from './pages/SprintsPage';
+import { MissingLinksPage } from './pages/MissingLinksPage';
 import { OrganisationsPage } from './pages/OrganisationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TicketsPage } from './pages/TicketsPage';
@@ -36,6 +37,7 @@ const main = [
   { path: '/data-quality', label: 'Data quality', icon: IconListCheck, page: () => <QualityPage /> },
   { path: '/relationships', label: 'Relationships', icon: IconTopologyStar3, page: (canEdit: boolean) => <RelationshipsPage canEdit={canEdit} /> },
   { path: '/tickets', label: 'Ticket tree', icon: IconBinaryTree, page: () => <TicketsPage /> },
+  { path: '/missing-links', label: 'Missing links', icon: IconLinkPlus, page: (canEdit: boolean) => <MissingLinksPage canEdit={canEdit} /> },
   { path: '/report', label: 'Discovery report', icon: IconClipboardList, page: () => <ReportPage /> },
 ];
 /** Pages without a menu entry: reached from a figure. */

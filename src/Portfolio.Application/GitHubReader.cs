@@ -43,7 +43,9 @@ public sealed record ProjectItemData(string GitHubId, string? Status, bool IsArc
 /// <summary>A status change of an issue or pull request on a project, as GitHub recorded it.</summary>
 public sealed record StatusEventData(string GitHubId, string WorkItemId, string ProjectId, string? PreviousStatus, string? Status, bool WasAutomated, DateTimeOffset OccurredAt);
 /// <summary>The parent of an issue and the issues it waits for.</summary>
-public sealed record IssueLinksData(string GitHubId, string? ParentId, IReadOnlyList<string> BlockedBy);
+/// <param name="Checklist">Issues named in its checklists, see <see cref="Domain.Checklists"/>. Null when not asked for.</param>
+/// <param name="MentionedIn">Issues that mention it. Null when not asked for.</param>
+public sealed record IssueLinksData(string GitHubId, string? ParentId, IReadOnlyList<string> BlockedBy, IReadOnlyList<string>? Checklist, IReadOnlyList<string>? MentionedIn);
 public sealed record WorkflowData(long GitHubId, string Name, string Path, string Url, bool IsActive);
 public sealed record WorkflowRunData(long GitHubId, string Status, string? Conclusion, string? Branch, string Event, string Url, DateTimeOffset StartedAt, int? DurationSeconds);
 public sealed record ReleaseData(string GitHubId, string? Name, string Tag, string Url, bool IsPrerelease, bool IsDraft, DateTimeOffset? PublishedAt);
@@ -72,7 +74,8 @@ public interface IGitHubReader
     Task<Listing<StatusEventData>> StatusHistoryAsync(string organisation, IReadOnlyList<string> workItemIds, CancellationToken ct);
     public const int HistoryBatch = 40;
     /// <summary>Issues that cannot be read are left out. At most <see cref="LinksBatch"/> at a time.</summary>
-    Task<Listing<IssueLinksData>> IssueLinksAsync(string organisation, IReadOnlyList<string> issueIds, CancellationToken ct);
+    /// <param name="withMentions">Also read the checklists and mentions.</param>
+    Task<Listing<IssueLinksData>> IssueLinksAsync(string organisation, IReadOnlyList<string> issueIds, bool withMentions, CancellationToken ct);
     public const int LinksBatch = 100;
 }
 

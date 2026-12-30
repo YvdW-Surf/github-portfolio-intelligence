@@ -9,21 +9,22 @@ public partial class Discovery
     /// <summary>
     /// Reads the parent of every known issue and what it waits for, in every run: GitHub does not change the update time of an issue
     /// when a link is added (61 of 312 checked on 2026-12-30), so reading only changed issues would miss links. It takes one request per 100 issues.
+    /// For open issues it also reads what may become a link: checklists and mentions.
     /// </summary>
     private async Task LinksAsync(Run run, IReadOnlyList<Organisation> organisations, CancellationToken ct)
     {
         var connected = organisations.Select(o => o.Id).ToArray();
-        List<(string Id, long? Organisation)> issues;
+        List<(string Id, bool IsOpen, long? Organisation)> issues;
         await using (var db = databases.Create())
             issues = [.. (await (from w in db.WorkItems
                                  join r in db.Repositories on w.RepositoryId equals (long?)r.Id into own
                                  from r in own.DefaultIfEmpty()
                                  where w.Kind == WorkItemKind.Issue && w.MissingSince == null && (r == null || (connected.Contains(r.OrganisationId) && r.MissingSince == null))
                                  orderby w.Id
-                                 select new { w.GitHubId, Organisation = r == null ? (long?)null : r.OrganisationId }).ToListAsync(ct)).Select(x => (x.GitHubId, x.Organisation))];
+                                 select new { w.GitHubId, IsOpen = w.State == WorkItemState.Open, Organisation = r == null ? (long?)null : r.OrganisationId }).ToListAsync(ct)).Select(x => (x.GitHubId, x.IsOpen, x.Organisation))];
         // An issue from outside the connected organisations is known from a board, so any connected organisation will do.
-        var batches = issues.GroupBy(i => i.Organisation ?? organisations[0].Id)
-            .SelectMany(g => g.Select(i => i.Id).Chunk(IGitHubReader.LinksBatch).Select(ids => (Organisation: organisations.Single(o => o.Id == g.Key), Ids: ids)));
+        var batches = issues.GroupBy(i => (Organisation: i.Organisation ?? organisations[0].Id, i.IsOpen))
+            .SelectMany(g => g.Select(i => i.Id).Chunk(IGitHubReader.LinksBatch).Select(ids => (Organisation: organisations.Single(o => o.Id == g.Key.Organisation), g.Key.IsOpen, Ids: ids)));
         var unreadable = new HashSet<long>();
         await ParallelAsync(batches, async batch =>
         {
@@ -31,7 +32,7 @@ public partial class Discovery
             var read = new List<(IssueLinksData Links, bool IsComplete)>();
             async Task Read(string[] ids)
             {
-                var listing = await gitHub.IssueLinksAsync(batch.Organisation.Login, ids, ct);
+                var listing = await gitHub.IssueLinksAsync(batch.Organisation.Login, ids, batch.IsOpen, ct);
                 if (listing.IsComplete || ids.Length == 1)
                 {
                     read.AddRange(listing.Items.Select(i => (i, listing.IsComplete)));
@@ -57,7 +58,10 @@ public partial class Discovery
                     var (found, isComplete) = links[w.GitHubId];
                     // After an incomplete answer, a link that is not there may only be one this token cannot read.
                     if (isComplete || found.ParentId is not null) w.ParentGitHubId = found.ParentId;
-                    if ((isComplete || found.BlockedBy.Count > 0) && !w.BlockedBy.SequenceEqual(found.BlockedBy)) w.BlockedBy = [.. found.BlockedBy];
+                    w.BlockedBy = Newest(w.BlockedBy, found.BlockedBy);
+                    w.Checklist = Newest(w.Checklist, found.Checklist);
+                    w.MentionedIn = Newest(w.MentionedIn, found.MentionedIn);
+                    List<string> Newest(List<string> known, IReadOnlyList<string>? now) => now is null || (!isComplete && now.Count == 0) || known.SequenceEqual(now) ? known : [.. now];
                 }
                 await db.SaveChangesAsync(ct);
             };

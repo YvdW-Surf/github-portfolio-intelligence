@@ -13,6 +13,7 @@ public sealed record SessionView(bool SignInConfigured, SessionUser? User, strin
 public sealed record OrganisationView(long Id, string Login, DateTimeOffset? LastSuccessfulSync, bool IsConnected, bool CountsInTotals);
 public sealed record ConnectOrganisation(string GitHubId);
 public sealed record UpdateOrganisation(bool IsConnected, bool CountsInTotals);
+public sealed record DismissLink(bool IsDismissed);
 public sealed record DecideRelationship(RelationshipDecision Decision);
 public sealed record AddUser(string Login, Role Role);
 public sealed record UpdateUser(Role Role, bool IsActive);
@@ -57,6 +58,12 @@ public static class Endpoints
         api.MapGet("/relationships", async (HttpContext http, UserService users, RelationshipService data, CancellationToken ct) => await data.ListAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listRelationships");
         api.MapGet("/relationships/shared-cards", async (HttpContext http, UserService users, RelationshipService data, CancellationToken ct) => await data.SharedAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listSharedCards");
         api.MapGet("/tickets", async (HttpContext http, UserService users, TicketService data, CancellationToken ct) => await data.LinkedAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listLinkedTickets");
+        api.MapGet("/tickets/missing-links", async (HttpContext http, UserService users, TicketService data, CancellationToken ct) => await data.MissingAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listMissingLinks");
+        api.MapPut("/tickets/missing-links/{one:long}/{other:long}", async Task<NoContent> (long one, long other, DismissLink body, HttpContext http, UserService users, TicketService tickets, CancellationToken ct) =>
+        {
+            await tickets.DismissAsync(http.User.UserId(), await users.ScopeAsync(http.User.UserId(), ct), one, other, body.IsDismissed, ct);
+            return TypedResults.NoContent();
+        }).RequireAuthorization(Authentication.EditorPolicy).WithName("dismissMissingLink");
         api.MapGet("/sync", async (HttpContext http, UserService users, SyncService data, CancellationToken ct) => await data.LatestAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("getSync");
         api.MapPut("/relationships/{projectId:long}/{repositoryId:long}", async Task<NoContent> (long projectId, long repositoryId, DecideRelationship body, HttpContext http, UserService users, RelationshipService relationships, CancellationToken ct) =>
         {

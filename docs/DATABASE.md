@@ -2,7 +2,7 @@
 
 Phase 2 design, 2026-12-18. **Approved.** The [implementation plan](IMPLEMENTATION_PLAN.md) shows what has been built.
 
-PostgreSQL with Entity Framework Core migrations. The model has 27 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
+PostgreSQL with Entity Framework Core migrations. The model has 28 tables, against more than 40 in the original concept. [Section 5](#5-differences-from-the-original-concept) explains what was combined.
 
 ## 1. Portfolio, work and history
 
@@ -19,6 +19,7 @@ erDiagram
   repository |o--o{ work_item : contains
   project ||--o{ project_item : contains
   work_item ||--o{ project_item : "appears on"
+  work_item ||--o{ dismissed_link : "needs no link with"
   project_item ||--o{ status_period : "passes through"
   work_item |o--o{ event_record : has
   project |o--o{ event_record : has
@@ -103,10 +104,17 @@ erDiagram
     text_array referenced_from
     text parent_github_id "may be unknown here"
     text_array blocked_by "GitHub IDs"
+    text_array checklist "such as acme/api#12"
+    text_array mentioned_in "GitHub IDs"
     timestamptz created_at
     timestamptz closed_at
     boolean created_at_unreliable
     timestamptz missing_since
+  }
+  dismissed_link {
+    bigint id PK
+    bigint first_id FK "the lower work item id"
+    bigint second_id FK
   }
   project_item {
     bigint id PK
@@ -294,7 +302,7 @@ erDiagram
 
 **Manual decisions are separate columns.** Sync writes `is_linked`, `item_count` and `inferred_references`. It never writes `decision`. A rejected relationship stays rejected, even when GitHub reports it again, and the conflict is shown.
 
-**Links between tickets are GitHub IDs, not foreign keys.** A parent or blocking issue can be one that is read later or that the application does not know. The page leaves out links to tickets that the user may not see.
+**Links between tickets are GitHub IDs, not foreign keys.** A parent or blocking issue can be one that is read later or that the application does not know. The page leaves out links to tickets that the user may not see. `checklist` and `mentioned_in` hold what may become a link. They are read while an issue is open. The text of an issue is not stored, only the issues that its checklists name.
 
 **Nothing disappears.** Sync sets `missing_since` instead of deleting rows.
 
@@ -307,6 +315,7 @@ erDiagram
 | Tables from GitHub | `github_id` | Repeating a sync creates no duplicates |
 | `event_record` | `source`, `external_id` | Same. Observed changes use a key made of item, old status, new status and sync run |
 | `project_repository` | `project_id`, `repository_id` | One row for each pair |
+| `dismissed_link` | `first_id`, `second_id` | One row for each pair of tickets, whichever names the other |
 | `status_mapping` | `scope`, organisation or project, `status_key` | One mapping per level |
 | `sync_run` | Partial index on active runs | Only one active sync |
 
