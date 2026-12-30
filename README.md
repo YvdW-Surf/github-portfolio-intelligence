@@ -30,5 +30,6 @@ Then open <http://localhost:5080>.
 | All settings | [CONFIGURATION.md](docs/CONFIGURATION.md) |
 | Building and testing | [DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | Security review | [SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) |
+| Acceptance test on real data | [ACCEPTANCE_REPORT.md](docs/ACCEPTANCE_REPORT.md) |
 | Design | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [DATABASE.md](docs/DATABASE.md), [METRICS.md](docs/METRICS.md), [USER_INTERFACE.md](docs/USER_INTERFACE.md) |
 | Findings in the real GitHub data | [PHASE1_DISCOVERY_REPORT.md](docs/PHASE1_DISCOVERY_REPORT.md) |
