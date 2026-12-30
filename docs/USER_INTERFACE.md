@@ -28,7 +28,7 @@ flowchart LR
 | Flow analytics | Compare organisations, projects, periods and work types | Everyone |
 | Sprint report | One board per sprint: counts, lead times, SLE, ageing, forecast | Everyone |
 | Data quality | Cards and boards that make figures less reliable, with a link to correct them on GitHub | Everyone |
-| Relationships | Table first, graph as an option | Everyone; editing for Editors |
+| Relationships | Map of boards and repositories that narrows on a click, with a table as second view | Everyone; editing for Editors |
 | Discovery report | What was found, what could not be read, and messages of the latest synchronisation | Everyone |
 | Configuration | Statuses, work types, blocked rules and health weights per level | Editors |
 | Administration | Organisations, users, sync, audit log | Administrators |
@@ -97,7 +97,7 @@ The figures above are examples. The effect is calculated before saving. Statuses
 - **Status is never shown by colour alone.** An icon and a word go with it.
 - **States:** loading placeholders, an empty state that says what to do next, and errors with a retry button.
 - **Old data stays visible** when a sync fails, with the time of the last success.
-- **Small screens:** cards stack and tables show the main columns. The relationship graph is replaced by the table.
+- **Small screens:** cards stack and tables show the main columns. On the relationship map the details come above the two columns.
 - Personal layouts and views never change shared settings.
 
 ## 5. Colours

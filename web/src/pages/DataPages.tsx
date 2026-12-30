@@ -1,17 +1,17 @@
-import { Alert, Anchor, Badge, Button, Group, NativeSelect, Stack, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconFolders, IconGitFork, IconTopologyStar3 } from '@tabler/icons-react';
+import { Alert, Anchor, Badge, Group, NativeSelect, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { IconFolders, IconGitFork } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { client, unwrap, useChange, useDiscoveryReport, useProjects, useRelationships, useRepositories, type Project, type Relationship, type Repository } from '../api';
-import { CiLabel, Empty, ErrorMessage, Loaded, Page, ciLabels, formatDate, number, plural } from '../ui';
+import { client, unwrap, useDiscoveryReport, useProjects, useRepositories, type Project, type Repository } from '../api';
+import { CiLabel, Empty, Loaded, Page, ciLabels, formatDate, number, plural } from '../ui';
 import { isoDate } from '../csv';
 import { DataTable, moment, path, useTableState, type Column } from '../table';
 import { ViewsMenu } from '../views';
 import { HealthCell, bandLabels, bandOf, roleLabels, useHealth } from './HealthPages';
 
 /** The filters above a table. They live in the address with the filters and sorting of its columns, so a view can be shared. */
-function useFilters() {
+export function useFilters() {
   const state = useTableState();
   const get = (name: string) => state.params.get(name) ?? '';
   const set = (name: string, value: string) => state.change((p) => (value ? p.set(name, value) : p.delete(name)));
@@ -21,7 +21,7 @@ function useFilters() {
 type Filters = ReturnType<typeof useFilters>;
 const distinct = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
 
-function FilterBar({ filters, organisations, children }: { filters: Filters; organisations?: string[]; children?: ReactNode }) {
+export function FilterBar({ filters, organisations, children }: { filters: Filters; organisations?: string[]; children?: ReactNode }) {
   return (
     <Group align="flex-end">
       <TextInput label="Search" placeholder="In all details" type="search" value={filters.get('q')} onChange={(e) => filters.set('q', e.currentTarget.value)} />
@@ -31,7 +31,7 @@ function FilterBar({ filters, organisations, children }: { filters: Filters; org
   );
 }
 
-function Choice({ filters, name, label, all, options }: { filters: Filters; name: string; label: string; all: string; options: { value: string; label: string }[] }) {
+export function Choice({ filters, name, label, all, options }: { filters: Filters; name: string; label: string; all: string; options: { value: string; label: string }[] }) {
   return <NativeSelect label={label} value={filters.get(name)} onChange={(e) => filters.set(name, e.currentTarget.value)} data={[{ value: '', label: all }, ...options]} />;
 }
 
@@ -151,71 +151,6 @@ export function RepositoriesPage({ canEdit }: { canEdit: boolean }) {
                   ['Open issues', (r) => r.openIssues], ['Open pull requests', (r) => r.openPullRequests], ['Projects', (r) => r.projects], ['Language', (r) => r.language],
                   ['Topics', (r) => r.topics.join('; ')], ['Not found since', (r) => isoDate(r.missingSince)], ['Address', (r) => r.url],
                 ] }} />
-            </>
-          );
-        }}
-      </Loaded>
-    </Page>
-  );
-}
-
-const stateColors = { Confirmed: 'green', Inferred: 'yellow', Rejected: 'gray' } as const;
-
-function evidence(r: Relationship) {
-  return [r.isLinked && 'linked on GitHub', r.itemCount > 0 && plural(r.itemCount, 'card'), r.inferredReferences > 0 && plural(r.inferredReferences, 'reference'),
-    r.decision === 'Added' && 'added by hand', r.decision === 'Confirmed' && 'confirmed by hand', r.decision === 'Rejected' && 'rejected by hand'].filter(Boolean).join(', ');
-}
-
-export function RelationshipsPage({ canEdit }: { canEdit: boolean }) {
-  const query = useRelationships();
-  const projects = useProjects();
-  const repositories = useRepositories();
-  const filters = useFilters();
-  const decide = useChange(({ projectId, repositoryId, decision }: Pick<Relationship, 'projectId' | 'repositoryId' | 'decision'>) =>
-    unwrap(client.PUT('/api/relationships/{projectId}/{repositoryId}', { params: { path: { projectId, repositoryId } }, body: { decision } })), 'data');
-  const { projectId, repositoryId } = { projectId: Number(filters.get('project')), repositoryId: Number(filters.get('repository')) };
-  return (
-    <Page title="Relationships" actions={<ViewsMenu />} description="Which repositories belong to which projects. References between issues only suggest a relationship; a person confirms it.">
-      {decide.error && <ErrorMessage error={decide.error} />}
-      <Loaded query={query}>
-        {(all) => {
-          const rows = all.filter((r) => (!projectId || r.projectId === projectId) && (!repositoryId || r.repositoryId === repositoryId));
-          const projectOf = new Map((projects.data ?? []).map((p) => [p.id, p]));
-          const repositoryOf = new Map((repositories.data ?? []).map((r) => [r.id, r]));
-          const change = (r: Relationship, decision: Relationship['decision']) => decide.mutate({ projectId: r.projectId, repositoryId: r.repositoryId, decision });
-          const name = (r: Relationship) => `${r.projectTitle} and ${r.repositoryName}`;
-          const conflict = 'Rejected here, but GitHub still shows it';
-          const columns: Column<Relationship>[] = [
-            { key: 'projectName', label: 'Project', sort: (r) => r.projectTitle, filter: { type: 'text', text: (r) => [r.projectTitle] }, cell: (r) => r.projectTitle },
-            { key: 'repositoryName', label: 'Repository', sort: (r) => r.repositoryName, filter: { type: 'text', text: (r) => [r.repositoryName] }, cell: (r) => r.repositoryName },
-            { key: 'state', label: 'State', sort: (r) => r.state, filter: { type: 'choice', values: (r) => [r.state], options: Object.keys(stateColors).map((s) => ({ value: s, label: s })) }, cell: (r) => <Badge variant="light" color={stateColors[r.state]} miw="max-content">{r.state}</Badge> },
-            { key: 'why', label: 'Why', sort: evidence, filter: { type: 'text', text: (r) => [evidence(r), r.hasConflict ? conflict : null] }, cell: (r) => <>{evidence(r)}{r.hasConflict && <Text size="xs" c="var(--state-warning)">{conflict}</Text>}</> },
-            ...(canEdit ? [{ key: 'decision', label: 'Decision', cell: (r: Relationship) => (
-              <Group gap="xs" wrap="nowrap">
-                {r.decision === 'None'
-                  ? <>
-                      {r.state === 'Inferred' && <Button size="compact-sm" variant="light" aria-label={`Confirm ${name(r)}`} onClick={() => change(r, 'Confirmed')}>Confirm</Button>}
-                      <Button size="compact-sm" variant="default" aria-label={`Reject ${name(r)}`} onClick={() => change(r, 'Rejected')}>Reject</Button>
-                    </>
-                  : <Button size="compact-sm" variant="default" aria-label={`Undo the decision on ${name(r)}`} onClick={() => change(r, 'None')}>Undo</Button>}
-              </Group>
-            ) }] : []),
-          ];
-          const canAdd = canEdit && projectId > 0 && repositoryId > 0 && !all.some((r) => r.projectId === projectId && r.repositoryId === repositoryId);
-          return (
-            <>
-              <FilterBar filters={filters}>
-                <Choice filters={filters} name="project" label="Project" all="All projects" options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: `${p.title} (${p.organisation} #${p.number})` }))} />
-                <Choice filters={filters} name="repository" label="Repository" all="All repositories" options={(repositories.data ?? []).map((r) => ({ value: String(r.id), label: `${r.organisation}/${r.name}` }))} />
-                {canAdd && <Button loading={decide.isPending} onClick={() => decide.mutate({ projectId, repositoryId, decision: 'Added' })}>Add this relationship</Button>}
-              </FilterBar>
-              {canEdit && <Text size="sm" c="dimmed">To add a relationship, choose a project and a repository that are not related yet.</Text>}
-              {all.length === 0
-                ? <Empty icon={IconTopologyStar3} title="No relationships found">They appear when boards contain issues from repositories, or when repositories are linked to a project.</Empty>
-                : <DataTable columns={columns} rows={rows} rowKey={(r) => `${r.projectId}-${r.repositoryId}`} state={filters.state} minWidth={760} clears={['q', 'project', 'repository']} count={{ total: all.length, one: 'relationship' }}
-                    search={(r) => { const p = projectOf.get(r.projectId), x = repositoryOf.get(r.repositoryId); return [r.projectTitle, r.repositoryName, r.state, evidence(r), r.hasConflict ? conflict : null,
-                      p?.organisation, p?.description, p && `#${p.number}`, x?.organisation, x?.description, x?.language, ...(x?.topics ?? [])]; }}
-                    exported={{ name: 'relationships', columns: [['Project', (r) => r.projectTitle], ['Repository', (r) => r.repositoryName], ['State', (r) => r.state], ['Why', evidence]] }} />}
             </>
           );
         }}

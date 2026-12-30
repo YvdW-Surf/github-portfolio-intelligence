@@ -7,6 +7,9 @@ namespace Portfolio.Application;
 public sealed record RelationshipView(long ProjectId, string ProjectTitle, long RepositoryId, string RepositoryName, RelationshipState State, RelationshipDecision Decision,
     bool IsLinked, int ItemCount, int InferredReferences, bool HasConflict);
 
+/// <param name="Cards">Issues and pull requests that are on both boards.</param>
+public sealed record SharedCards(long ProjectId, long OtherProjectId, int Cards);
+
 public class RelationshipService(IPortfolioDb db, TimeProvider clock)
 {
     /// <summary>Synchronisation uses the same lock, so a decision and a new link cannot collide.</summary>
@@ -25,6 +28,18 @@ public class RelationshipService(IPortfolioDb db, TimeProvider clock)
                    where state is not null
                    select new RelationshipView(x.ProjectId, row.Title, x.RepositoryId, row.FullName, state.Value, x.Decision, x.IsLinked, x.ItemCount, x.InferredReferences,
                        state == RelationshipState.Rejected && (x.IsLinked || x.ItemCount > 0))];
+    }
+
+    /// <summary>Boards that hold the same issues or pull requests, each pair once. The largest number comes first.</summary>
+    public async Task<IReadOnlyList<SharedCards>> SharedAsync(AccessScope scope, CancellationToken ct)
+    {
+        var items = db.BoardItems(scope);
+        var pairs = await (from a in items
+                           join b in items on a.WorkItemId equals b.WorkItemId
+                           where a.WorkItemId != null && a.ProjectId < b.ProjectId
+                           group a by new { a.ProjectId, Other = b.ProjectId } into g
+                           select new { g.Key.ProjectId, g.Key.Other, Cards = g.Select(x => x.WorkItemId).Distinct().Count() }).ToListAsync(ct);
+        return [.. pairs.OrderByDescending(p => p.Cards).ThenBy(p => p.ProjectId).ThenBy(p => p.Other).Select(p => new SharedCards(p.ProjectId, p.Other, p.Cards))];
     }
 
     /// <summary>

@@ -528,3 +528,71 @@ test('data quality counts problems per project and lists the cards behind a numb
   expect(cards.getByRole('link', { name: 'Open Forgotten release on GitHub' }).getAttribute('href')).toBe('https://github.test/i');
   expect(cards.queryByText('Odd one')).toBeNull();
 });
+
+function relationships() {
+  routes['GET /api/organisations'] = { body: [organisation] };
+  const board = (id: number, title: string, isClosed = false) => ({ id, organisation: 'acme', number: id, title, description: null, url: `https://github.test/p${id}`, isPrivate: false, isClosed, items: 2, statuses: [], repositories: 1, missingSince: null, hasIterations: false });
+  const relation = (projectId: number, projectTitle: string, repositoryId: number, repositoryName: string, rest: object) => ({ projectId, projectTitle, repositoryId, repositoryName, state: 'Confirmed', decision: 'None', isLinked: false, itemCount: 0, inferredReferences: 0, hasConflict: false, ...rest });
+  routes['GET /api/projects'] = { body: [board(1, 'Roadmap'), board(2, 'Platform'), board(3, 'Old board', true), board(4, 'Empty board')] };
+  routes['GET /api/repositories'] = { body: [{ ...repository, id: 1, name: 'api' }, { ...repository, id: 2, name: 'docs' }, { ...repository, id: 5, name: 'lonely' }] };
+  routes['GET /api/relationships'] = { body: [relation(1, 'Roadmap', 1, 'acme/api', { isLinked: true, itemCount: 12 }), relation(2, 'Platform', 1, 'acme/api', { itemCount: 1 }), relation(1, 'Roadmap', 2, 'acme/docs', { state: 'Inferred', inferredReferences: 3 }),
+    relation(3, 'Old board', 2, 'acme/docs', { itemCount: 4 }), relation(2, 'Platform', 2, 'acme/docs', { state: 'Rejected', decision: 'Rejected', itemCount: 2, hasConflict: true })] };
+  routes['GET /api/relationships/shared-cards'] = { body: [{ projectId: 1, otherProjectId: 2, cards: 6 }] };
+  routes['GET /api/views'] = { body: [] };
+}
+
+test('the relationship map narrows to what is connected, explains it and records a decision', async () => {
+  session('Editor');
+  relationships();
+  routes['PUT /api/relationships/1/2'] = { body: null };
+  open('/relationships');
+  const map = within(await screen.findByRole('region', { name: 'Map' })), panel = within(screen.getByRole('region', { name: 'Details' }));
+  // The closed board is left out until it is asked for, the rejected relationship is named.
+  expect(await map.findByRole('link', { name: 'Roadmap, 2 relationships' })).toBeTruthy();
+  expect(map.queryByRole('link', { name: /Old board/ })).toBeNull();
+  expect(map.getByText('Not on the map: 1 board and 1 repository without any known relationship.')).toBeTruthy();
+  expect(panel.getByRole('link', { name: '1 rejected relationship' }).getAttribute('href')).toBe('/relationships?view=table&state=Rejected');
+  await userEvent.click(screen.getByLabelText('Closed boards'));
+  expect(map.getByRole('link', { name: 'Old board, closed, 1 relationship' })).toBeTruthy();
+  await userEvent.click(screen.getByLabelText('Closed boards'));
+
+  await userEvent.click(map.getByRole('link', { name: /^Roadmap/ }));
+  expect(panel.getByRole('heading', { name: 'Roadmap' })).toBeTruthy();
+  expect(panel.getByText('linked on GitHub, 12 cards')).toBeTruthy();
+  expect(await panel.findByText('6 cards on both')).toBeTruthy();
+  expect(map.getByRole('link', { name: /^Roadmap/ }).getAttribute('aria-current')).toBe('true');
+  await userEvent.click(panel.getByRole('button', { name: 'Confirm Roadmap and acme/docs' }));
+  expect(await requests.find((r) => r.method === 'PUT')!.json()).toEqual({ decision: 'Confirmed' });
+
+  await userEvent.click(panel.getByRole('link', { name: 'docs' }));
+  expect(panel.getByRole('heading', { name: 'docs' })).toBeTruthy();
+  expect(panel.getByText('Rejected here, but GitHub still shows it')).toBeTruthy();
+  await userEvent.keyboard('{Escape}');
+  expect(panel.getByRole('heading', { name: 'Where to start' })).toBeTruthy();
+
+  await userEvent.type(screen.getByLabelText('Find a board or repository'), 'platf');
+  expect(map.getAllByRole('link').map((l) => l.getAttribute('title'))).toEqual(['Platform', 'api']);
+  await userEvent.click(screen.getByRole('radio', { name: 'Table' }));
+  expect(await screen.findByRole('row', { name: /Platform acme\/api Confirmed/ })).toBeTruthy();
+});
+
+test('one line opens by its address, a pair without a relationship can be added, and viewers decide nothing', async () => {
+  session('Editor');
+  relationships();
+  routes['PUT /api/relationships/4/5'] = { body: null };
+  open('/relationships?project=4&repository=5');
+  await userEvent.click(await screen.findByRole('button', { name: 'Add this relationship' }));
+  expect(await requests.find((r) => r.method === 'PUT')!.json()).toEqual({ decision: 'Added' });
+});
+
+test('viewers see the evidence of a line without buttons, and an old view with column filters opens the table', async () => {
+  session('Viewer');
+  relationships();
+  const { unmount } = open('/relationships?project=1&repository=2');
+  expect(await screen.findByText('Why: 3 references.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Confirm|Reject|Undo/ })).toBeNull();
+  unmount();
+  open('/relationships?state=Rejected&sort=repositoryName');
+  expect(await screen.findByRole('row', { name: /Platform acme\/docs Rejected/ })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Map' })).toBeNull();
+});

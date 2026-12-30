@@ -91,8 +91,18 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
   await expect(admin.getByRole('region', { name: 'Cards by status' })).toContainText('To do');
 
   await admin.getByRole('link', { name: 'Relationships' }).click();
+  const map = admin.getByRole('region', { name: 'Map' });
+  await map.getByRole('link', { name: /^Roadmap/ }).click();
+  await expect(admin).toHaveURL(/project=\d+/);
+  await expect(admin.getByRole('region', { name: 'Details' })).toContainText('Suggested repositories (1)');
+  // A line opens too. The page is wide enough for lines between the columns.
+  await admin.locator('.map-hit').first().click({ force: true });
+  await expect(admin.getByRole('region', { name: 'Details' })).toContainText('Why:');
+  await admin.goBack();
+  await expect(admin.getByRole('region', { name: 'Details' }).getByRole('heading', { name: 'Roadmap' })).toBeVisible();
+  await admin.getByText('Table', { exact: true }).click();
   const suggested = admin.getByRole('row', { name: /handbook/ });
-  await expect(suggested).toContainText('Inferred');
+  await expect(suggested).toContainText('Suggested');
   await admin.getByRole('button', { name: 'Reject Roadmap and demo-organisation/handbook' }).click();
   await expect(suggested).toContainText('rejected by hand');
   await sync();
@@ -119,6 +129,8 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
 
   const viewer = await as(browser, 'viewer-one');
   await viewer.getByRole('link', { name: 'Relationships' }).click();
+  await expect(viewer.getByRole('link', { name: /^Roadmap/ })).toBeVisible();
+  await viewer.getByText('Table', { exact: true }).click();
   await expect(viewer.getByRole('row', { name: /handbook/ })).toBeVisible();
   await expect(viewer.getByRole('button', { name: /Reject|Undo|Sync now/ })).toHaveCount(0);
 });
