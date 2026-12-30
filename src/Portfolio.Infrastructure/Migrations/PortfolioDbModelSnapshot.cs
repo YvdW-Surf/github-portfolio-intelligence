@@ -1307,6 +1307,11 @@ namespace Portfolio.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.PrimitiveCollection<List<string>>("BlockedBy")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("blocked_by");
+
                     b.Property<string>("CloseReason")
                         .HasColumnType("text")
                         .HasColumnName("close_reason");
@@ -1353,6 +1358,10 @@ namespace Portfolio.Infrastructure.Migrations
                     b.Property<int?>("Number")
                         .HasColumnType("integer")
                         .HasColumnName("number");
+
+                    b.Property<string>("ParentGitHubId")
+                        .HasColumnType("text")
+                        .HasColumnName("parent_github_id");
 
                     b.PrimitiveCollection<List<string>>("ReferencedFrom")
                         .IsRequired()

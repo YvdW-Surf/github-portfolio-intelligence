@@ -24,6 +24,8 @@ public sealed class FakePortfolio : HttpMessageHandler
     public ConcurrentQueue<string> Asked { get; } = new();
     /// <summary>Project status changes per issue or pull request, as GitHub records them.</summary>
     public Dictionary<string, List<Change>> History { get; } = [];
+    /// <summary>Parent and blocking issues per issue. Like GitHub, adding one does not change the update time of the issue.</summary>
+    public Dictionary<string, (string? Parent, string[] BlockedBy)> Links { get; } = [];
     public sealed record Change(string Id, string ProjectId, string? From, string? To, DateTimeOffset At);
 
     public sealed record Item(string Id, int Number, string Title = "Title", string State = "OPEN", string[]? Labels = null, string[]? ReferencedFrom = null, DateTimeOffset? Updated = null);
@@ -117,6 +119,23 @@ public sealed class FakePortfolio : HttpMessageHandler
         if (query.Contains("nodes(ids:$ids)"))
         {
             var ids = body.GetProperty("variables").GetProperty("ids").EnumerateArray().Select(i => i.GetString()!).ToList();
+            if (query.Contains("parent{id}"))
+            {
+                // "links I_2" in Failing: GitHub answers for the others and reports an error for that one.
+                var bad = ids.Where(id => Failing.Contains($"links {id}")).ToList();
+                return Fails("links") ?? Json(new
+                {
+                    data = new
+                    {
+                        nodes = ids.Select(id =>
+                        {
+                            var (parent, blockedBy) = bad.Contains(id) ? default : Links.GetValueOrDefault(id, (null, []));
+                            return new { id, parent = parent is null ? null : new { id = parent }, blockedBy = new { nodes = (blockedBy ?? []).Select(b => new { id = b }) } };
+                        }),
+                    },
+                    errors = bad.Select(id => new { type = "FORBIDDEN", message = "No permission for this link" }),
+                });
+            }
             foreach (var id in ids) Asked.Enqueue($"history {id}");
             return Fails("history") ?? Data(new
             {

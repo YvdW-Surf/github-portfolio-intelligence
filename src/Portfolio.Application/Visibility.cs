@@ -38,4 +38,13 @@ public static class Visibility
             && (i.WorkItemId == null || db.WorkItems.Any(w => w.Id == i.WorkItemId && (w.RepositoryId == null ? !w.IsPrivate : repositories.Contains(w.RepositoryId.Value)
                 || (chosen.Contains(i.ProjectId) && db.Repositories.Any(r => r.Id == w.RepositoryId && db.Projects.Any(p => p.Id == i.ProjectId && p.OrganisationId == r.OrganisationId)))))));
     }
+
+    /// <summary>Issues of visible repositories, and those that are visible as a card.</summary>
+    public static IQueryable<WorkItem> VisibleIssues(this IPortfolioDb db, AccessScope scope)
+    {
+        var repositories = db.VisibleRepositories(scope).Select(r => r.Id);
+        var cards = db.BoardItems(scope).Select(i => i.WorkItemId);
+        return db.WorkItems.Where(w => w.Kind == WorkItemKind.Issue && w.MissingSince == null
+            && ((w.RepositoryId != null && repositories.Contains(w.RepositoryId.Value)) || cards.Contains(w.Id)));
+    }
 }

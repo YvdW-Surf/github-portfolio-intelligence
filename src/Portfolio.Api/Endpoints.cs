@@ -56,6 +56,7 @@ public static class Endpoints
         api.MapGet("/report", async (HttpContext http, UserService users, PortfolioQueries data, CancellationToken ct) => await data.ReportAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("getDiscoveryReport");
         api.MapGet("/relationships", async (HttpContext http, UserService users, RelationshipService data, CancellationToken ct) => await data.ListAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listRelationships");
         api.MapGet("/relationships/shared-cards", async (HttpContext http, UserService users, RelationshipService data, CancellationToken ct) => await data.SharedAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listSharedCards");
+        api.MapGet("/tickets", async (HttpContext http, UserService users, TicketService data, CancellationToken ct) => await data.LinkedAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("listLinkedTickets");
         api.MapGet("/sync", async (HttpContext http, UserService users, SyncService data, CancellationToken ct) => await data.LatestAsync(await users.ScopeAsync(http.User.UserId(), ct), ct)).WithName("getSync");
         api.MapPut("/relationships/{projectId:long}/{repositoryId:long}", async Task<NoContent> (long projectId, long repositoryId, DecideRelationship body, HttpContext http, UserService users, RelationshipService relationships, CancellationToken ct) =>
         {

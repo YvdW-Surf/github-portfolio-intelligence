@@ -108,6 +108,13 @@ test('a synchronisation fills the pages and a decision on a relationship is kept
   await sync();
   await expect(suggested).toContainText('Rejected');
 
+  await admin.getByRole('link', { name: 'Ticket tree' }).click();
+  await admin.getByRole('link', { name: /First ticket.*0 of 1 done/ }).click();
+  await admin.getByRole('group', { name: 'demo-organisation/handbook' }).getByRole('link', { name: /Write it down/ }).click();
+  await expect(admin.getByRole('region', { name: 'Details' })).toContainText('Not on a board');
+  await admin.goBack();
+  await expect(admin.getByRole('region', { name: 'Details' }).getByRole('heading', { name: 'First ticket' })).toBeVisible();
+
   await admin.getByRole('link', { name: 'Flow analytics' }).click();
   await expect(admin.getByText(/left out: a status has no meaning yet/)).toBeVisible();
   // Every figure opens its items, and every item its history.

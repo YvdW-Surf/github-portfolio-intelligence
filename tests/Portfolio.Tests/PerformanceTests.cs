@@ -22,7 +22,7 @@ public sealed class PerformanceTests(PostgresServer postgres, ITestOutputHelper 
         await SeedAsync();
         (await Put(admin, "/api/statuses", new SaveStatuses(acme, null,
             [new("To do", StatusCategory.ToDo, null), new("In progress", StatusCategory.Wip, FlowActivity.Active), new("Done", StatusCategory.Done, null)]))).EnsureSuccessStatusCode();
-        string[] page = ["/api/flow", "/api/changes", "/api/repositories", "/api/repository-health", "/api/overview", "/api/relationships", "/api/projects", "/api/layout", "/api/organisations"];
+        string[] page = ["/api/flow", "/api/changes", "/api/repositories", "/api/repository-health", "/api/overview", "/api/relationships", "/api/tickets", "/api/projects", "/api/layout", "/api/organisations"];
 
         async Task<long> LoadAsync()
         {

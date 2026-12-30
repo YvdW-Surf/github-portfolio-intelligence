@@ -224,7 +224,7 @@ public sealed class VisibilityTests(PostgresServer postgres) : DiscoveryTest(pos
         GitHub.Failing.Add("acme/secret issues");
         await SyncAsync();
         var (_, editor) = await app.UserAsync(admin, "editor-one", Role.Editor);
-        string[] pages = ["/api/overview", "/api/projects", "/api/repositories", "/api/relationships", "/api/relationships/shared-cards", "/api/report", "/api/sync"];
+        string[] pages = ["/api/overview", "/api/projects", "/api/repositories", "/api/relationships", "/api/relationships/shared-cards", "/api/tickets", "/api/report", "/api/sync"];
         async Task<string> Everything() => string.Concat(await Task.WhenAll(pages.Select(p => editor.GetStringAsync(p, Ct))));
 
         var nothing = await Everything();
